@@ -63,7 +63,10 @@ function conforming(c: Case): Adapter {
     parseYamlFile: () => (c.operation === "yaml-parse-file" ? fail() : marker),
     serialize: (document) => (document === marker ? expectedJson() : "{}"),
     isValid: () => c.operation !== "parse",
-    validateElement: () => (throwing ? fail() : (c["expected-valid"] as boolean)),
+    validateElement: () =>
+      throwing
+        ? fail()
+        : { valid: c["expected-valid"] as boolean, constraintIds: [...(c["expected-constraints"] ?? [])] },
     elementTypes: () => JSON.parse(expectedJson()) as string[],
     assessmentPeriod: () => (throwing ? fail() : (c["expected-period"] as { start: string | null; end: string | null })),
     parseYaml: () => (c.operation === "yaml-parse" ? fail() : marker),
@@ -164,12 +167,29 @@ const changes: Array<[string, Case, (a: Adapter, c: Case) => Partial<Adapter>]> 
   [
     "validate-element: wrong validity",
     firstOf("validate-element", (c) => c["expected-valid"] !== undefined),
-    (_a, c) => ({ validateElement: () => !c["expected-valid"] }),
+    (_a, c) => ({ validateElement: () => ({ valid: !c["expected-valid"], constraintIds: [] }) }),
+  ],
+  [
+    "validate-element: one constraint id less",
+    byId("element/hash-wrong-length"),
+    () => ({ validateElement: () => ({ valid: false, constraintIds: [] }) }),
+  ],
+  [
+    "validate-element: one constraint id more",
+    byId("element/hash-wrong-length"),
+    (_a, c) => ({
+      validateElement: () => ({ valid: false, constraintIds: [...(c["expected-constraints"] ?? []), "extra-constraint"] }),
+    }),
+  ],
+  [
+    "validate-element: another constraint id",
+    byId("element/hash-wrong-length"),
+    () => ({ validateElement: () => ({ valid: false, constraintIds: ["other-constraint"] }) }),
   ],
   [
     "validate-element: no error",
     firstOf("validate-element", (c) => c["expected-category"] !== undefined),
-    () => ({ validateElement: () => true }),
+    () => ({ validateElement: () => ({ valid: true, constraintIds: [] }) }),
   ],
   [
     "validate-element: wrong category",

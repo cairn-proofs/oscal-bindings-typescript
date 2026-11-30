@@ -138,7 +138,9 @@ OSCAL. Or a getter can fail later with a `TypeError`.
 4. Check the serialized text again after any change to a parsed document. Use `isValid` for JSON, and `parseYaml` for
    YAML.
 
-The back-matter builders (`buildHash`, `buildRlink`, and `buildResource`) check their result against the schema.
+The back-matter builders (`buildHash`, `buildRlink`, and `buildResource`) check their result against the schema. They
+also check it against the constraint manifest. A builder throws a `BuilderError` for a result that breaks an OSCAL
+constraint.
 
 ### Isolation and shared documents
 

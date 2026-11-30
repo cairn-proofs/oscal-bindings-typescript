@@ -260,6 +260,10 @@ test('security note "Check what you build or change": the back-matter builders c
   assert.throws(() => buildHash("abc", " SHA-256"), BuilderError, stale("Check what you build or change"));
 });
 
+test('security note "Check what you build or change": the back-matter builders check the constraint manifest', () => {
+  assert.throws(() => buildHash("a".repeat(63)), BuilderError, stale("Check what you build or change"));
+});
+
 test('security note "Isolation and shared documents": a parsed document is not frozen and a change goes unseen', () => {
   const note = "Isolation and shared documents";
   const doc = OscalDoc.fromJson(JSON.stringify(catalog()));

@@ -107,8 +107,8 @@ export interface Adapter {
   serialize(document: unknown): string;
   /** ERR-002: the non-raising validity check. */
   isValid(input: string | Uint8Array): boolean;
-  /** ELV-001: the validation of a standalone element. Returns the validity result. */
-  validateElement(elementType: string, value: unknown): boolean;
+  /** ELV-001: the validation of a standalone element. Returns the validity and the `constraint` of each failure entry that has one. */
+  validateElement(elementType: string, value: unknown): { valid: boolean; constraintIds: string[] };
   /** ELV-002: the list of supported element-type names. */
   elementTypes(): readonly string[];
   /** FAC-004: the assessment period accessor on the facade of a parsed document. */
@@ -152,7 +152,13 @@ export const adapter: Adapter = {
   parseYamlFile,
   serialize: (document) => serialize(document as OscalDocument),
   isValid,
-  validateElement: (elementType, value) => validateElement(elementType, value).valid,
+  validateElement: (elementType, value) => {
+    const result = validateElement(elementType, value);
+    return {
+      valid: result.valid,
+      constraintIds: result.failures.flatMap((failure) => (failure.constraint === undefined ? [] : [failure.constraint])),
+    };
+  },
   elementTypes: supportedElementTypes,
   assessmentPeriod: (document) => new OscalDoc(document as OscalDocument).assessmentPeriod(),
   parseYaml,

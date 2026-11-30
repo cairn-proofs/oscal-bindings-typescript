@@ -27,6 +27,9 @@ A `ParseError` has no limit on its entries. It carries one entry for each failin
 constraint failure. A constraint failure has the `id` of its manifest entry in `constraint`. Two constraint failures of
 one location give two entries.
 
+An `ElementValidationResult` and a `BuilderError` have no limit on their entries. Each constraint failure of an element
+gives one entry with the `id` of its manifest entry in `constraint`, as for a `ParseError`.
+
 ## Regex patterns
 
 The OSCAL schema holds XSD regex patterns. Ajv compiles each pattern with the JavaScript regex engine and the `u` flag.

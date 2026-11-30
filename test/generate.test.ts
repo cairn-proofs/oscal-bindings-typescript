@@ -5,6 +5,7 @@ import { before, test } from "node:test";
 import { constraintManifestProblems, elementTypeName, generate, validationPointer, yamlTypingProblems } from "../scripts/generate.ts";
 import type { Json, Manifest } from "../scripts/manifest.ts";
 import { artifactPaths, ensureSpecArtifact } from "../scripts/spec-artifact.ts";
+import { elementTypes } from "../src/generated/element-types.ts";
 
 let schema: Json;
 let manifest: Manifest;
@@ -143,6 +144,12 @@ test("a property that two branches of a union define with the same schema passes
 
 test("the committed element-type table is the generator output", () => {
   assert.equal(fs.readFileSync("src/generated/element-types.ts", "utf8"), generate(schema, manifest).elementTypes);
+});
+
+test("the registry marks a single-or-many type with singleOrMany and no other type", () => {
+  const row = (name: string) => elementTypes.find((r) => r.elementType === name);
+  assert.equal(row("mapping-collection-mappings")?.singleOrMany, true);
+  assert.equal(row("mapping") !== undefined && "singleOrMany" in row("mapping")!, false);
 });
 
 test("the committed schema copy has the sha256 of the manifest", () => {

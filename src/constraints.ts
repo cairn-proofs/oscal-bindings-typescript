@@ -7,7 +7,9 @@
  * Each document gets one walk that numbers its containers in preorder and indexes the keys that `..['key']` segments
  * use. A `..['key']` segment then needs two binary searches, and no walk of the subtree.
  */
+import type { FailureEntry } from "./errors.ts";
 import constraintManifest from "./generated/constraints.json" with { type: "json" };
+import { elementTypes } from "./generated/element-types.ts";
 
 type Json = unknown;
 interface Rec {
@@ -463,7 +465,7 @@ const dedupe = (hits: F[]): F[] => {
 interface Entry {
   id: string | null;
   kind: string;
-  context: { document: string[] };
+  context: { document: string[]; elements?: Record<string, string[]> };
   target: string[];
   values?: string[];
   "allow-other"?: boolean;
@@ -807,4 +809,60 @@ export function loadManifest(): Manifest {
 /** The constraint failures of a JSON value that conforms to the schema (CNS-017). */
 export function constraintFailures(value: unknown): ConstraintFailure[] {
   return loadManifest().evaluate(value);
+}
+
+/** The `FailureEntry` of each constraint failure, with the `constraint` field and one entry for each failure (ELV-005). */
+export function constraintEntries(failures: readonly ConstraintFailure[]): FailureEntry[] {
+  return failures.map(({ id, location }) => ({
+    location,
+    messages: [`the constraint ${id} fails`],
+    constraint: id,
+  }));
+}
+
+/** Entries of the kinds that an element cannot decide: they need a whole document (CNS-018). */
+const documentOnlyKinds = new Set(["index", "index-has-key"]);
+
+/** The compiled manifest of each element type, made on the first call for the type (design D1). */
+const elementManifests = new Map<string, Manifest>();
+
+function elementManifest(elementType: string): Manifest {
+  let manifest = elementManifests.get(elementType);
+  if (manifest === undefined) {
+    const entries: Entry[] = [];
+    for (const entry of (constraintManifest as unknown as { entries: Entry[] }).entries) {
+      const queries = entry.context.elements?.[elementType];
+      if (queries === undefined || documentOnlyKinds.has(entry.kind)) continue;
+      entries.push({ ...entry, context: { document: queries } });
+    }
+    manifest = new Manifest(entries);
+    elementManifests.set(elementType, manifest);
+  }
+  return manifest;
+}
+
+const singleOrManyTypes = new Set(elementTypes.filter((row) => row.singleOrMany).map((row) => row.elementType));
+
+/** The location of a failure in an array that holds only the element, as a pointer from the element (design D2). */
+const withoutWrapper = (location: string): string => location.slice(2);
+
+/**
+ * Evaluates a manifest of element queries on an element. The queries run on an array that holds only the element. A
+ * single-or-many value that is a list gives each item its own array (CNS-023, design D3). The location of a failure
+ * of item `i` starts with `/i`.
+ */
+export function evaluateElement(manifest: Manifest, singleOrMany: boolean, value: unknown): ConstraintFailure[] {
+  if (singleOrMany && Array.isArray(value)) {
+    return value.flatMap((item, i) =>
+      manifest
+        .evaluate([item])
+        .map((f) => ({ ...f, location: `/${i}${withoutWrapper(f.location)}` })),
+    );
+  }
+  return manifest.evaluate([value]).map((f) => ({ ...f, location: withoutWrapper(f.location) }));
+}
+
+/** The constraint failures of an element of a type that conforms to the schema (CNS-018, ELV-005). */
+export function elementConstraintFailures(elementType: string, value: unknown): ConstraintFailure[] {
+  return evaluateElement(elementManifest(elementType), singleOrManyTypes.has(elementType), value);
 }

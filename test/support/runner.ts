@@ -111,8 +111,8 @@ function reportsIn(corpusDir: string, adapter: Adapter, c: Case, category: strin
 
 /**
  * The corpus README rule of `expected-constraints` (design D8): when the error identifies no limit, the sorted `id`
- * values of its constraint failures equal the sorted list, with each repeat. The operations `validate-element`,
- * `build-hash` and `build-resource` also have such cases. Their rules come with the change for element validation.
+ * values of its constraint failures equal the sorted list, with each repeat. The operation `validate-element` applies
+ * the rule to its result and not to an error. The builder operations check only the error category of their cases.
  */
 function checkConstraints(adapter: Adapter, c: Case, error: unknown): void {
   const expected = c["expected-constraints"];
@@ -237,7 +237,12 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
       const value: unknown = JSON.parse(fs.readFileSync(path.join(corpusDir, c.input), "utf8"));
       const elementType = c["element-type"] as string;
       if (c["expected-valid"] !== undefined) {
-        assert.equal(adapter.validateElement(elementType, value), c["expected-valid"], `${c.id}: wrong validity`);
+        const result = adapter.validateElement(elementType, value);
+        assert.equal(result.valid, c["expected-valid"], `${c.id}: wrong validity`);
+        const expected = c["expected-constraints"];
+        if (expected !== undefined) {
+          assert.deepEqual([...result.constraintIds].sort(), [...expected].sort(), `${c.id}: wrong constraint failures`);
+        }
       } else {
         reports(adapter, c, category, () => adapter.validateElement(elementType, value));
       }

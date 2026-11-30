@@ -105,7 +105,7 @@ import { parseYamlFile, serializeYaml } from "oscal-bindings/v1";
 const yamlText = serializeYaml(parseYamlFile("catalog.yaml"));
 ```
 
-**One element at a time.** `validateElement` checks a single element, for example an `observation`, against its schema.
+**One element at a time.** `validateElement` checks a single element, for example an `observation`, against its schema. It also rejects an element that breaks an OSCAL constraint. The back-matter builders reject such an element too.
 
 **Resource limits.** A parse limits the nesting depth of its input and the alias expansion of a YAML input. See [Limits](https://github.com/cairn-proofs/oscal-bindings-typescript/blob/main/docs/limits.md).
 

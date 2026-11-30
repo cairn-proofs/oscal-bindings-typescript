@@ -3,19 +3,21 @@ import { test } from "node:test";
 import { buildHash, buildResource, buildRlink } from "../src/backmatter.ts";
 import { BuilderError, LimitExceededError, OscalError, ParseError } from "../src/errors.ts";
 
+const sha256 = "a".repeat(64);
+const sha512 = "b".repeat(128);
 const uuidPattern = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[45][0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$/;
 
 test("BMB-001.01 buildHash defaults the algorithm to SHA-256", () => {
-  assert.deepEqual(buildHash("abc"), { algorithm: "SHA-256", value: "abc" });
+  assert.deepEqual(buildHash(sha256), { algorithm: "SHA-256", value: sha256 });
 });
 
 test("BMB-001.02 buildHash accepts an explicit algorithm", () => {
-  assert.equal(buildHash("abc", "SHA-512").algorithm, "SHA-512");
+  assert.equal(buildHash(sha512, "SHA-512").algorithm, "SHA-512");
 });
 
 test("BMB-001.03 buildHash rejects an algorithm that is not a valid string and accepts an unnamed one", () => {
   assert.throws(
-    () => buildHash("abc", " SHA-256"),
+    () => buildHash(sha256, " SHA-256"),
     (error: unknown) => {
       assert.ok(error instanceof BuilderError);
       assert.ok(error.failures.some((failure) => failure.location === "/algorithm"));
@@ -27,7 +29,7 @@ test("BMB-001.03 buildHash rejects an algorithm that is not a valid string and a
 
 test("ERR-013.01 invalid input to a builder is an error of the builder-error category", () => {
   assert.throws(
-    () => buildHash("abc", " SHA-256"),
+    () => buildHash(sha256, " SHA-256"),
     (error: unknown) => error instanceof OscalError && error.category === "builder-error",
   );
 });
@@ -47,7 +49,7 @@ test("BMB-002.01 buildRlink with only a reference has no media-type and no hashe
 });
 
 test("BMB-002.02 buildRlink carries the media type and the hashes", () => {
-  const hash = buildHash("abc");
+  const hash = buildHash(sha256);
   assert.deepEqual(buildRlink("https://example.com/a", { "media-type": "text/plain", hashes: [hash] }), {
     href: "https://example.com/a",
     "media-type": "text/plain",
@@ -88,5 +90,28 @@ test("a builder value deeper than 250 levels is a limit-exceeded error", () => {
   assert.throws(
     () => buildResource({ "document-ids": deep as { identifier: string }[] }),
     (error: unknown) => error instanceof LimitExceededError && error.limit === "nesting-depth",
+  );
+});
+
+test("BMB-005.01 buildHash rejects a SHA-256 value of 63 hexadecimal digits with the constraint", () => {
+  assert.throws(
+    () => buildHash("a".repeat(63)),
+    (error: unknown) => {
+      assert.ok(error instanceof BuilderError);
+      assert.ok(error.failures.some((failure) => failure.constraint === "oscal-check-hash-length-SHA2-3-256"));
+      return true;
+    },
+  );
+});
+
+test("BMB-005.02 buildResource rejects two rlinks with the same reference and no media type", () => {
+  const rlink = buildRlink("https://example.com/a");
+  assert.throws(
+    () => buildResource({ rlinks: [rlink, { ...rlink }] }),
+    (error: unknown) => {
+      assert.ok(error instanceof BuilderError);
+      assert.ok(error.failures.some((failure) => failure.constraint === "oscal-unique-resource-rlink-href"));
+      return true;
+    },
   );
 });
