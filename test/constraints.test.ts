@@ -4,8 +4,16 @@ import os from "node:os";
 import path from "node:path";
 import { before, test } from "node:test";
 import { artifactPaths, ensureSpecArtifact } from "../scripts/spec-artifact.ts";
-import { compile, constraintFailures, loadManifest } from "../src/constraints.ts";
+import {
+  compile,
+  constraintFailures,
+  elementConstraintFailures,
+  evaluateElement,
+  loadManifest,
+  Manifest,
+} from "../src/constraints.ts";
 import { ParseError } from "../src/errors.ts";
+import { elementTypes } from "../src/generated/element-types.ts";
 import {
   isValid,
   parse,
@@ -24,7 +32,7 @@ import {
 
 interface ManifestEntry {
   id: string | null;
-  context: { document: string[] };
+  context: { document: string[]; elements?: Record<string, string[]> };
   target: string[];
   "key-fields"?: { target: string[] }[];
   test?: string;
@@ -168,4 +176,26 @@ test("a schema failure has no constraint, also for the typed parsers", () => {
   const error = parseError(() => parseCatalog('{"catalog": {}}'));
   assert.ok(error.failures.length > 0);
   assert.ok(error.failures.every((f) => f.constraint === undefined));
+});
+
+test("each key of context.elements is an element type of the registry, and the manifest of each type compiles", () => {
+  const registry = new Set(elementTypes.map((row) => row.elementType));
+  const used = new Set(entries.flatMap((entry) => Object.keys(entry.context.elements ?? {})));
+  for (const name of used) assert.ok(registry.has(name), `${name} is not an element type of the registry`);
+  for (const name of registry) assert.doesNotThrow(() => elementConstraintFailures(name, {}), name);
+});
+
+test("CNS-023 evaluateElement gives each item of a single-or-many list its own array", () => {
+  const entry = {
+    id: "test-x-matches-ok",
+    kind: "matches",
+    context: { document: ["$[0]['x']"] },
+    target: ["$[0]"],
+    pattern: "ok",
+  };
+  const manifest = new Manifest([entry]);
+  const list = [{ x: "ok" }, { x: "bad" }];
+  assert.deepEqual(evaluateElement(manifest, true, list), [{ id: "test-x-matches-ok", location: "/1/x" }]);
+  assert.deepEqual(evaluateElement(manifest, false, list), []);
+  assert.deepEqual(evaluateElement(manifest, true, { x: "bad" }), [{ id: "test-x-matches-ok", location: "/x" }]);
 });

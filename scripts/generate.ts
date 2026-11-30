@@ -356,6 +356,7 @@ export function generate(schema: Json, manifest: Manifest): GenerateResult {
     typeName: entry.name,
     pointer: validationPointer(entry),
     site: entry.sites[0],
+    singleOrMany: entry.kind === "single-or-many",
   }));
   for (const row of rows) {
     if (row.pointer === undefined) {
@@ -384,7 +385,7 @@ export function generate(schema: Json, manifest: Manifest): GenerateResult {
     .map(
       (r) =>
         `  { elementType: ${JSON.stringify(r.elementType)}, typeName: ${JSON.stringify(r.typeName)}, ` +
-        `pointer: ${JSON.stringify(r.pointer)} },`,
+        `pointer: ${JSON.stringify(r.pointer)}${r.singleOrMany ? ", singleOrMany: true" : ""} },`,
     );
   // The table of union sites (NAM-020).
   const unionSites = manifest.types
@@ -408,6 +409,8 @@ export function generate(schema: Json, manifest: Manifest): GenerateResult {
     "  readonly typeName: string;",
     "  /** The JSON pointer of the schema node that the validator of the type uses. */",
     "  readonly pointer: string;",
+    "  /** True for a type of kind single-or-many: its value is one item or a list of items. */",
+    "  readonly singleOrMany?: true;",
     "}",
     "",
     "/** One row for each manifest type, sorted by element-type name. */",

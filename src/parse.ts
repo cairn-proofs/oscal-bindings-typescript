@@ -3,8 +3,8 @@
  * the operation at its first failure, so the binding does no more work on input that is known to be invalid.
  */
 import fs from "node:fs";
-import { constraintFailures } from "./constraints.ts";
-import { type FailureEntry, NotFoundError, ParseError, ReadError } from "./errors.ts";
+import { constraintEntries, constraintFailures } from "./constraints.ts";
+import { NotFoundError, ParseError, ReadError } from "./errors.ts";
 import type {
   AssessmentPlanDocument,
   AssessmentResultsDocument,
@@ -58,11 +58,7 @@ function parseInput(input: Input, expected?: string): unknown {
   }
   const broken = constraintFailures(value);
   if (broken.length === 0) return value;
-  const failures = broken.map(({ id, location }): FailureEntry => ({
-    location,
-    messages: [`the constraint ${id} fails`],
-    constraint: id,
-  }));
+  const failures = constraintEntries(broken);
   throw new ParseError(`the ${rootKey} document breaks ${failures.length} constraint(s)`, failures);
 }
 

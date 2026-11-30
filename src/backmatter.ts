@@ -1,8 +1,8 @@
 /**
  * Back-matter builders (design.md D1 to D3). Each builder makes an element from its arguments, validates the element
- * against its element type, and returns it. The schema decides which input is invalid. Two rules of `buildResource` are
- * the exception, because the key is not a field of the element: an empty key is invalid, and a key with a `uuid` is
- * invalid (BMB-004).
+ * against its element type, and returns it. The schema and the constraint manifest decide which input is invalid
+ * (BMB-005). Two rules of `buildResource` are the exception, because the key is not a field of the element: an empty
+ * key is invalid, and a key with a `uuid` is invalid (BMB-004).
  */
 import { createHash, randomUUID } from "node:crypto";
 import { BuilderError } from "./errors.ts";
@@ -25,7 +25,10 @@ function defined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
-/** Validates the element, and throws a `BuilderError` that carries the failures when it is not valid. */
+/**
+ * Validates the element against the schema and the constraint manifest of its type, and throws a `BuilderError` that
+ * carries the failures when it is not valid.
+ */
 function validated<T>(elementType: string, element: Record<string, unknown>): T {
   const result = validateElement(elementType, element);
   if (!result.valid) throw new BuilderError(`invalid ${elementType} element`, result.failures);

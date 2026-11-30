@@ -248,9 +248,15 @@
     {
       "name": "validateElement",
       "requirements": [
+        "CNS-007",
+        "CNS-009",
+        "CNS-018",
+        "CNS-023",
+        "CNS-024",
         "ELV-001",
         "ELV-003",
         "ELV-004",
+        "ELV-005",
         "ERR-008",
         "ERR-010",
         "ERR-011",
@@ -285,6 +291,7 @@
       "name": "buildHash",
       "requirements": [
         "BMB-001",
+        "BMB-005",
         "ERR-013"
       ]
     },
@@ -292,6 +299,7 @@
       "name": "buildRlink",
       "requirements": [
         "BMB-002",
+        "BMB-005",
         "ERR-013",
         "PRS-016",
         "PRS-017"
@@ -302,6 +310,7 @@
       "requirements": [
         "BMB-003",
         "BMB-004",
+        "BMB-005",
         "ERR-013",
         "PRS-016",
         "PRS-017"

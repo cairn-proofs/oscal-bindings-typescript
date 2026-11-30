@@ -10,6 +10,8 @@ export interface ElementType {
   readonly typeName: string;
   /** The JSON pointer of the schema node that the validator of the type uses. */
   readonly pointer: string;
+  /** True for a type of kind single-or-many: its value is one item or a list of items. */
+  readonly singleOrMany?: true;
 }
 
 /** One row for each manifest type, sorted by element-type name. */
@@ -126,7 +128,7 @@ export const elementTypes: readonly ElementType[] = [
   { elementType: "mapping", typeName: "Mapping", pointer: "#/definitions/oscal-complete-oscal-mapping-common:mapping" },
   { elementType: "mapping-collection", typeName: "MappingCollection", pointer: "#/definitions/oscal-complete-oscal-mapping:mapping-collection" },
   { elementType: "mapping-collection-document", typeName: "MappingCollectionDocument", pointer: "#/oneOf/1" },
-  { elementType: "mapping-collection-mappings", typeName: "MappingCollectionMappings", pointer: "#/definitions/oscal-complete-oscal-mapping:mapping-collection/properties/mappings" },
+  { elementType: "mapping-collection-mappings", typeName: "MappingCollectionMappings", pointer: "#/definitions/oscal-complete-oscal-mapping:mapping-collection/properties/mappings", singleOrMany: true },
   { elementType: "mapping-item", typeName: "MappingItem", pointer: "#/definitions/oscal-complete-oscal-mapping-common:mapping-item" },
   { elementType: "mapping-item-type", typeName: "MappingItemType", pointer: "#/definitions/oscal-complete-oscal-mapping-common:mapping-item/properties/type" },
   { elementType: "mapping-matching-rationale", typeName: "MappingMatchingRationale", pointer: "#/definitions/oscal-complete-oscal-mapping-common:map/properties/matching-rationale" },

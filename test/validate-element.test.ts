@@ -62,3 +62,28 @@ test("ERR-011.02 the limit-exceeded error is not a parse error", () => {
     (e) => e instanceof OscalError && !(e instanceof ParseError),
   );
 });
+
+test("ELV-005.01 a hash with 63 hexadecimal digits for SHA-256 gives one entry with the constraint and its location", () => {
+  const result = validateElement("hash", { algorithm: "SHA-256", value: "a".repeat(63) });
+  assert.equal(result.valid, false);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0]?.constraint, "oscal-check-hash-length-SHA2-3-256");
+  assert.equal(result.failures[0]?.location, "/value");
+  assert.deepEqual(validateElement("hash", { algorithm: "SHA-256", value: "a".repeat(64) }), { valid: true, failures: [] });
+});
+
+test("ELV-005.02 a responsible-party with a party that it does not hold is valid (CNS-018.01)", () => {
+  const element = { "role-id": "admin", "party-uuids": ["11111111-1111-4111-8111-111111111111"] };
+  assert.deepEqual(validateElement("responsible-party", element), { valid: true, failures: [] });
+});
+
+test("CNS-009.01 a property named sort-id with no ns is valid", () => {
+  assert.deepEqual(validateElement("property", { name: "sort-id", value: "x" }), { valid: true, failures: [] });
+});
+
+test("an element that fails the schema and breaks a manifest entry gives no entry with a constraint", () => {
+  const result = validateElement("hash", { algorithm: "SHA-256", value: "abc", extra: 1 });
+  assert.equal(result.valid, false);
+  assert.ok(result.failures.length > 0);
+  for (const entry of result.failures) assert.equal(entry.constraint, undefined);
+});
