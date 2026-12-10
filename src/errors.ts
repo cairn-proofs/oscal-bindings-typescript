@@ -104,24 +104,27 @@ export class BuilderError extends OscalError {
   }
 }
 
-/** A path does not exist (ERR-006). */
+/** A path does not exist (ERR-006). The optional message replaces the default for a target that is not a file. */
 export class NotFoundError extends OscalError {
   readonly path: string;
 
-  constructor(path: string) {
-    super("not-found", `file not found: ${path}`);
+  constructor(path: string, message?: string) {
+    super("not-found", message ?? `file not found: ${path}`);
     this.path = path;
   }
 }
 
-/** A file-path parse cannot read a path that exists (ERR-012). It is not a parse error and not a not-found error. */
+/**
+ * A file-path parse cannot read a path that exists (ERR-012). It is not a parse error and not a not-found error. The
+ * optional message replaces the default for a target that is not a file.
+ */
 export class ReadError extends OscalError {
   readonly path: string;
 
-  constructor(path: string, options: { cause: unknown }) {
-    super("read-error", `cannot read the file: ${path}`);
+  constructor(path: string, options: { cause?: unknown; message?: string } = {}) {
+    super("read-error", options.message ?? `cannot read the file: ${path}`);
     this.path = path;
-    this.cause = options.cause;
+    if (options.cause !== undefined) this.cause = options.cause;
   }
 }
 

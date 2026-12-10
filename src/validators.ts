@@ -202,7 +202,7 @@ export function documentValidators(rootKey: string): Validators {
  * The one root key of the input (stage 4 of a parse). Throws for no root key, for two or more, and for a typed
  * mismatch.
  */
-export function rootKeyOf(value: unknown, expected?: string): string {
+export function rootKeyOf(value: unknown, expected?: string | readonly string[]): string {
   const found =
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? Object.keys(value).filter((key) => rootKeys.includes(key))
@@ -212,7 +212,10 @@ export function rootKeyOf(value: unknown, expected?: string): string {
     const message = `the input names more than one document type: ${found.join(", ")}`;
     throw new ParseError(message, [{ location: "$", messages: [message] }]);
   }
-  if (expected !== undefined && found[0] !== expected) throw new DocumentTypeMismatchError(expected, found[0]);
+  if (expected !== undefined) {
+    const allowed = typeof expected === "string" ? [expected] : expected;
+    if (!allowed.includes(found[0])) throw new DocumentTypeMismatchError(allowed.join(" or "), found[0]);
+  }
   return found[0];
 }
 

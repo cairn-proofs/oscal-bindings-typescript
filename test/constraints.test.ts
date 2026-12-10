@@ -5,6 +5,7 @@ import path from "node:path";
 import { before, test } from "node:test";
 import { artifactPaths, ensureSpecArtifact } from "../scripts/spec-artifact.ts";
 import {
+  backMatterLinkPaths,
   compile,
   constraintFailures,
   elementConstraintFailures,
@@ -241,4 +242,22 @@ test("CNS-014.04 an index puts a node inside an earlier node before a later node
   const manifest = new Manifest([entry]);
   const failures = evaluateElement(manifest, false, value);
   assert.deepEqual(failures, [{ id: "test-index-nested-order", path: [0, "controls", 1], key: "=same" }]);
+});
+
+test("REF-011 backMatterLinkPaths holds the links that the manifest ties to a back-matter resource", () => {
+  const withResource = JSON.parse(
+    fs.readFileSync(path.join(documents, "resolution", "catalog-with-resource.json"), "utf8"),
+  ) as unknown;
+  const paths = backMatterLinkPaths(withResource);
+  assert.ok(paths.has("$['catalog']['controls'][0]['links'][0]"));
+  assert.equal(paths.has("$['catalog']['controls'][0]['links'][1]"), false, "a link to another document is not selected");
+
+  const ssp = JSON.parse(
+    fs.readFileSync(path.join(documents, "valid", "system-security-plan.json"), "utf8"),
+  ) as unknown;
+  assert.equal(
+    backMatterLinkPaths(ssp).has("$['system-security-plan']['system-implementation']['components'][3]['links'][0]"),
+    false,
+    "the link of resolve-link/ssp-link-to-component is not tied to a back-matter resource",
+  );
 });

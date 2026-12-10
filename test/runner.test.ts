@@ -83,6 +83,21 @@ function conforming(c: Case): Adapter {
     buildHash: build,
     buildRlink: build,
     buildResource: build,
+    resolveImport: async (_document, _reference, _baseUri, resolver) => {
+      for (const uri of c["expected-requests"] ?? []) await resolver(uri);
+      if (throwing) fail();
+      return { document: marker, baseUri: c["expected-base-uri"] ?? undefined };
+    },
+    resolveLink: () => {
+      if (throwing) fail();
+      return c["expected-element"];
+    },
+    resolveDocumentLink: async (_document, _reference, _baseUri, resolver) => {
+      for (const uri of c["expected-requests"] ?? []) await resolver(uri);
+      if (throwing) fail();
+      return { document: marker, baseUri: c["expected-base-uri"] ?? undefined };
+    },
+    resolverError: (category, uri) => new FakeError(category, 1, `the resolver reports ${category} for ${uri}`),
     category: (error) => (error as FakeError).category,
     inCategory: (error, category) => inTree((error as FakeError).category, category),
     failureCount: (error) => (error as FakeError).count,
@@ -97,13 +112,15 @@ const byId = (id: string) => corpus.cases.find((c) => c.id === id) as Case;
 const firstOf = (operation: string, where: (c: Case) => boolean = () => true) =>
   corpus.cases.find((c) => c.operation === operation && where(c)) as Case;
 
-test("each case passes with the conforming fake adapter", () => {
-  for (const c of corpus.cases) if (!isPendingCase(c) && unofferedReason(c) === undefined) runCase(conforming(c), corpus.dir, c);
+test("each case passes with the conforming fake adapter", async () => {
+  for (const c of corpus.cases) {
+    if (!isPendingCase(c) && unofferedReason(c) === undefined) await runCase(conforming(c), corpus.dir, c);
+  }
 });
 
-test("a pending case is one that runCase does not know yet", () => {
+test("a pending case is one that runCase does not know yet", async () => {
   for (const c of corpus.cases.filter(isPendingCase)) {
-    assert.throws(() => runCase(conforming(c), corpus.dir, c), /unknown operation|pending: /, c.id);
+    await assert.rejects(() => runCase(conforming(c), corpus.dir, c), /unknown operation|pending: /, c.id);
   }
 });
 
@@ -475,68 +492,119 @@ const changes: Array<[string, Case, (a: Adapter, c: Case) => Partial<Adapter>]> 
   ],
   ["yaml-parse: no error", firstOf("yaml-parse"), () => ({ parseYaml: () => ({}) })],
   ["yaml-parse: wrong category", firstOf("yaml-parse"), () => ({ category: () => "other" })],
+  [
+    "resolve-import: one request fewer",
+    byId("resolve-import/component-definition-fragment-in-earlier-import"),
+    (a, c) => {
+      const first = (c["expected-requests"] as string[])[0];
+      return {
+        resolveImport: (document, reference, baseUri, resolver) =>
+          a.resolveImport(document, reference, baseUri, (uri) =>
+            uri === first ? { bytes: new Uint8Array(), retrievalUri: uri } : resolver(uri),
+          ),
+      };
+    },
+  ],
+  [
+    "resolve-import: the requests in another order",
+    byId("resolve-import/component-definition-fragment-in-earlier-import"),
+    (a, c) => {
+      const [first, second] = c["expected-requests"] as string[];
+      return {
+        resolveImport: (document, reference, baseUri, resolver) =>
+          a.resolveImport(document, reference, baseUri, (uri) =>
+            resolver(uri === first ? second : uri === second ? first : uri),
+          ),
+      };
+    },
+  ],
+  [
+    "resolve-import: another base URI",
+    byId("resolve-import/absolute-href"),
+    (a) => ({
+      resolveImport: async (document, reference, baseUri, resolver) => ({
+        ...(await a.resolveImport(document, reference, baseUri, resolver)),
+        baseUri: "https://example.org/other",
+      }),
+    }),
+  ],
+  [
+    "resolve-import: another target",
+    byId("resolve-import/absolute-href"),
+    (a) => ({
+      resolveImport: async (document, reference, baseUri, resolver) => ({
+        ...(await a.resolveImport(document, reference, baseUri, resolver)),
+        document: {},
+      }),
+    }),
+  ],
+  [
+    "resolve-link: another resource",
+    byId("resolve-link/reference-link-to-resource"),
+    () => ({ resolveLink: () => ({ uuid: "00000000-0000-4000-8000-000000000000" }) }),
+  ],
 ];
 
 for (const [name, c, change] of changes) {
-  test(`a changed answer fails the case: ${name}`, () => {
+  test(`a changed answer fails the case: ${name}`, async () => {
     const base = conforming(c);
     const changed = { ...base, ...change(base, c) };
-    assert.throws(() => runCase(changed, corpus.dir, c));
+    await assert.rejects(() => runCase(changed, corpus.dir, c));
   });
 }
 
-test("the same constraint ids in another order pass", () => {
+test("the same constraint ids in another order pass", async () => {
   const c = byId("parse/constraint/oscal-metadata-prop-name-values-metadata");
   const base = conforming(c);
-  runCase({ ...base, constraintFailures: (e) => base.constraintFailures(e).reverse() }, corpus.dir, c);
+  await runCase({ ...base, constraintFailures: (e) => base.constraintFailures(e).reverse() }, corpus.dir, c);
   const mixed = byId("parse/constraint/oscal-catalog-metadata-prop-name");
   const mixedBase = conforming(mixed);
-  runCase({ ...mixedBase, constraintFailures: (e) => mixedBase.constraintFailures(e).reverse() }, corpus.dir, mixed);
+  await runCase({ ...mixedBase, constraintFailures: (e) => mixedBase.constraintFailures(e).reverse() }, corpus.dir, mixed);
 });
 
-test("the same locations of schema failures in another order pass", () => {
+test("the same locations of schema failures in another order pass", async () => {
   const c = byId("parse/two-failures");
   const base = conforming(c);
-  runCase({ ...base, failureLocations: () => ["$['catalog']['metadata']", "$['catalog']['metadata']"] }, corpus.dir, c);
+  await runCase({ ...base, failureLocations: () => ["$['catalog']['metadata']", "$['catalog']['metadata']"] }, corpus.dir, c);
   const other = byId("parse/schema-and-constraint-failure");
-  runCase(conforming(other), corpus.dir, other);
+  await runCase(conforming(other), corpus.dir, other);
 });
-test("a parse error that identifies a limit passes with a list of constraint ids that differs", () => {
+test("a parse error that identifies a limit passes with a list of constraint ids that differs", async () => {
   const c = byId("parse/constraint/oscal-catalog-metadata-prop-name");
   const base = conforming(c);
-  runCase({ ...base, limitOf: () => "nesting-depth", constraintFailures: () => [] }, corpus.dir, c);
+  await runCase({ ...base, limitOf: () => "nesting-depth", constraintFailures: () => [] }, corpus.dir, c);
 });
 
-test("the runner normalizes a bound of an assessment period before it compares the bound", () => {
+test("the runner normalizes a bound of an assessment period before it compares the bound", async () => {
   const c = byId("assessment-period/mixed-offsets");
   const base = conforming(c);
   const start = "2026-03-02T01:00:00+00:00";
-  runCase({ ...base, assessmentPeriod: () => ({ ...(c["expected-period"] as { start: string; end: string }), start }) }, corpus.dir, c);
+  await runCase({ ...base, assessmentPeriod: () => ({ ...(c["expected-period"] as { start: string; end: string }), start }) }, corpus.dir, c);
 });
 
-test("a parse case of the bytes input form gives raw bytes to the parser", () => {
+test("a parse case of the bytes input form gives raw bytes to the parser", async () => {
   const c = firstOf("parse", (x) => x["input-form"] === "bytes");
   let seen: unknown;
   const base = conforming(c);
-  assert.throws(() =>
+  await assert.rejects(() =>
     runCase({ ...base, parse: (i) => ((seen = i), base.parse(i)) }, corpus.dir, { ...c, "expected-category": "other" }),
   );
   assert.ok(seen instanceof Uint8Array);
 });
 
-test("round-trip/catalog-path gives the path of the input to parseFile", () => {
+test("round-trip/catalog-path gives the path of the input to parseFile", async () => {
   const c = byId("round-trip/catalog-path");
   const seen: string[] = [];
   const base = conforming(c);
-  runCase({ ...base, parseFile: (p) => (seen.push(p), base.parseFile(p)) }, corpus.dir, c);
+  await runCase({ ...base, parseFile: (p) => (seen.push(p), base.parseFile(p)) }, corpus.dir, c);
   assert.deepEqual(seen, [path.join(corpus.dir, c.input)]);
 });
 
-test("round-trip/catalog-bytes gives bytes to the generic parser and the validity check, and text to the typed parser", () => {
+test("round-trip/catalog-bytes gives bytes to the generic parser and the validity check, and text to the typed parser", async () => {
   const c = byId("round-trip/catalog-bytes");
   const seen: Record<string, unknown> = {};
   const base = conforming(c);
-  runCase(
+  await runCase(
     {
       ...base,
       parse: (i) => ((seen.parse = i), base.parse(i)),
@@ -551,11 +619,11 @@ test("round-trip/catalog-bytes gives bytes to the generic parser and the validit
   assert.equal(typeof seen.parseTyped, "string");
 });
 
-test("yaml-round-trip/profile-path gives the input path, and then a file with the serialized YAML", () => {
+test("yaml-round-trip/profile-path gives the input path, and then a file with the serialized YAML", async () => {
   const c = byId("yaml-round-trip/profile-path");
   const calls: Array<{ path: string; content: string | undefined }> = [];
   const base = conforming(c);
-  runCase(
+  await runCase(
     {
       ...base,
       serializeYaml: () => "profile: {}\n",
@@ -574,11 +642,11 @@ test("yaml-round-trip/profile-path gives the input path, and then a file with th
   assert.equal(fs.existsSync(calls[1].path), false, "the runner removes the temporary file");
 });
 
-test("yaml-round-trip/catalog-bytes gives bytes to both parses, and the second holds the serialized YAML", () => {
+test("yaml-round-trip/catalog-bytes gives bytes to both parses, and the second holds the serialized YAML", async () => {
   const c = byId("yaml-round-trip/catalog-bytes");
   const seen: unknown[] = [];
   const base = conforming(c);
-  runCase(
+  await runCase(
     { ...base, serializeYaml: () => "catalog: {}\n", parseYaml: (i) => (seen.push(i), base.parseYaml(i)) },
     corpus.dir,
     c,
@@ -601,39 +669,42 @@ test("the runner skips a case with yaml false, because the binding offers YAML, 
   assert.equal(unofferedReason(byId("resolve-import/yaml-target")), undefined);
   assert.equal(unofferedReason(byId("resolve-import/absolute-href")), undefined);
 });
-test("each of the five new operations is pending, and no other operation is", () => {
-  const operations = ["resolve-import", "resolve-link", "resolve-document-link", "resolve-profile", "check-remote-constraints"];
+test("each of the two remaining operations is pending, and no other operation is", async () => {
+  const operations = ["resolve-profile", "check-remote-constraints"];
   for (const operation of operations) {
     const c = firstOf(operation, (x) => x.yaml !== false);
     assert.equal(isPendingCase(c), true, operation);
-    assert.throws(() => runCase(conforming(c), corpus.dir, c), /unknown operation/, operation);
+    await assert.rejects(() => runCase(conforming(c), corpus.dir, c), /unknown operation/, operation);
   }
   assert.deepEqual([...new Set(corpus.cases.filter(isPendingCase).map((c) => c.operation))].sort(), operations.sort());
 });
-test("the facade case of the bytes input form gives raw bytes to the facade", () => {
+test("the facade case of the bytes input form gives raw bytes to the facade", async () => {
   const c = byId("facade/profile");
   let seen: unknown;
   const base = conforming(c);
-  runCase({ ...base, facadeFromBytes: (i) => ((seen = i), base.facadeFromBytes(i)) }, corpus.dir, c);
+  await runCase({ ...base, facadeFromBytes: (i) => ((seen = i), base.facadeFromBytes(i)) }, corpus.dir, c);
   assert.ok(seen instanceof Uint8Array);
   assert.deepEqual(seen, new Uint8Array(fs.readFileSync(path.join(corpus.dir, c.input))));
 });
 
-test("expected failures: a listed case that fails passes", () => {
+test("expected failures: a listed case that fails passes", async () => {
   const c = firstOf("parse");
   const failing: Adapter = { ...conforming(c), parse: () => ({}) };
-  runWithExpectation({ [c.id]: "x" }, c, () => runCase(failing, corpus.dir, c));
+  await runWithExpectation({ [c.id]: "x" }, c, () => runCase(failing, corpus.dir, c));
 });
 
-test("expected failures: a listed case that passes fails", () => {
+test("expected failures: a listed case that passes fails", async () => {
   const c = firstOf("parse");
-  assert.throws(() => runWithExpectation({ [c.id]: "x" }, c, () => runCase(conforming(c), corpus.dir, c)), /Remove its entry/);
+  await assert.rejects(
+    () => runWithExpectation({ [c.id]: "x" }, c, () => runCase(conforming(c), corpus.dir, c)),
+    /Remove its entry/,
+  );
 });
 
-test("expected failures: an unlisted case that fails fails", () => {
+test("expected failures: an unlisted case that fails fails", async () => {
   const c = firstOf("parse");
   const failing: Adapter = { ...conforming(c), parse: () => ({}) };
-  assert.throws(() => runWithExpectation({}, c, () => runCase(failing, corpus.dir, c)));
+  await assert.rejects(() => runWithExpectation({}, c, () => runCase(failing, corpus.dir, c)));
 });
 
 test("expected failures: a listed id that is not in the corpus fails", () => {

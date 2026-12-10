@@ -24,6 +24,27 @@ export type OscalBody = NonNullable<
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * Checks that a value is a document wrapper: a plain object with one root key whose value is a plain object (FAC-001).
+ * Returns the root key. Throws the `TypeError` of the `OscalDoc` constructor. The resolve operations use the same check
+ * for their `document` argument.
+ */
+export function wrapperRootKey(value: unknown): string {
+  if (!isPlainObject(value)) throw new TypeError("the value is not an OSCAL document wrapper: it is not an object");
+  const found = Object.keys(value).filter((key) => rootKeys.includes(key));
+  if (found.length !== 1) {
+    throw new TypeError(
+      found.length === 0
+        ? "the value is not an OSCAL document wrapper: it has no root key"
+        : `the value is not an OSCAL document wrapper: it has more than one root key: ${found.join(", ")}`,
+    );
+  }
+  if (!isPlainObject(value[found[0]])) {
+    throw new TypeError(`the value is not an OSCAL document wrapper: the value of "${found[0]}" is not an object`);
+  }
+  return found[0];
+}
+
 /** The bounds of an assessment period (FAC-004). Each bound is a datetime of the document, or `undefined`. */
 export interface AssessmentPeriod {
   readonly start: string | undefined;
@@ -68,21 +89,8 @@ export class OscalDoc {
    * a caller that wraps a value directly must make sure that the value is valid.
    */
   constructor(wrapper: OscalDocument) {
-    const value: unknown = wrapper;
-    if (!isPlainObject(value)) throw new TypeError("the value is not an OSCAL document wrapper: it is not an object");
-    const found = Object.keys(value).filter((key) => rootKeys.includes(key));
-    if (found.length !== 1) {
-      throw new TypeError(
-        found.length === 0
-          ? "the value is not an OSCAL document wrapper: it has no root key"
-          : `the value is not an OSCAL document wrapper: it has more than one root key: ${found.join(", ")}`,
-      );
-    }
-    if (!isPlainObject(value[found[0]])) {
-      throw new TypeError(`the value is not an OSCAL document wrapper: the value of "${found[0]}" is not an object`);
-    }
+    this.#rootKey = wrapperRootKey(wrapper);
     this.#wrapper = wrapper;
-    this.#rootKey = found[0];
   }
 
   /** Builds the facade from JSON text or UTF-8 bytes. Each error of `parse` passes through (FAC-003). */

@@ -48,7 +48,7 @@ function decodeJson(input: Input): { text: string; value: unknown } {
 }
 
 /** Stages 1 to 5. The scan of stage 4 reads the text before `JSON.parse` lost a repeated key. */
-function read(input: Input, expected?: string): { value: unknown; rootKey: string } {
+function read(input: Input, expected?: string | readonly string[]): { value: unknown; rootKey: string } {
   const { text, value } = decodeJson(input);
   if (exceedsDepthLimit(value)) throw new ParseError(depthLimitMessage, [], { limit: "nesting-depth" });
   checkJsonText(text);
@@ -59,7 +59,7 @@ function read(input: Input, expected?: string): { value: unknown; rootKey: strin
  * The pipeline of every parse operation. The typed parsers pass the expected root key. A document that conforms to the
  * schema also has to meet the constraint manifest (PRS-015). A document that fails the schema gets no constraint entry.
  */
-function parseInput(input: Input, expected?: string): unknown {
+function parseInput(input: Input, expected?: string | readonly string[]): unknown {
   const { value, rootKey } = read(input, expected);
   if (!passes(documentValidators(rootKey).failFast, value)) {
     const failures = collectSelected(documentValidators(rootKey).full, value);
@@ -150,3 +150,22 @@ export const parseAssessmentResults = typed<AssessmentResultsDocument>("assessme
 export const parsePlanOfActionAndMilestones = typed<PlanOfActionAndMilestonesDocument>(
   "plan-of-action-and-milestones",
 );
+
+/** The bytes that REF-009 skips before it reads the first byte of a target. */
+const skippedBeforeTarget = new Set([0x20, 0x09, 0x0a, 0x0d]);
+
+/**
+ * Parses the bytes of a target of a resolve operation (REF-009). The first byte that is not a UTF-8 byte order mark, a
+ * space, a tab, a line feed or a carriage return selects JSON when it is `{`, and YAML otherwise. The parse checks the
+ * allowed document types before the schema, as a typed parser does (REF-004, REF-015).
+ */
+export function parseTarget(bytes: Uint8Array, allowed: readonly string[]): OscalDocument {
+  let start = 0;
+  for (;;) {
+    if (bytes[start] === 0xef && bytes[start + 1] === 0xbb && bytes[start + 2] === 0xbf) start += 3;
+    else if (skippedBeforeTarget.has(bytes[start])) start++;
+    else break;
+  }
+  const input = bytes.subarray(start);
+  return (input[0] === 0x7b ? parseInput(input, allowed) : parseInput(yamlToJson(input), allowed)) as OscalDocument;
+}

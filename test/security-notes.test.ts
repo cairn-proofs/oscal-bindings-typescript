@@ -14,6 +14,7 @@ import { BuilderError, NotFoundError, ParseError, ReadError } from "../src/error
 import type { OscalDocument } from "../src/generated/oscal.ts";
 import * as parseModule from "../src/parse.ts";
 import { serialize, serializeYaml } from "../src/serialize.ts";
+import { resolveImport } from "../src/v1/index.ts";
 
 const { OscalDoc } = documentModule;
 const { isValid, parse, parseFile, parseYaml, parseYamlFile } = parseModule;
@@ -232,6 +233,35 @@ test('security note "Links in a document": the library source does not use the n
       assert.doesNotMatch(text, pattern, `src/${name} uses the network. ${stale("Links in a document")}`);
     }
   }
+});
+
+test('security note "Links in a document": the resolve modules import no file system', () => {
+  for (const name of ["reference.ts", "uri.ts"]) {
+    const source = sourceFiles.find((file) => file.name === name);
+    assert.ok(source, `src/${name} is missing`);
+    assert.doesNotMatch(source.text, /from\s+["']node:fs["']/, `src/${name} reads files. ${stale("Links in a document")}`);
+    assert.doesNotMatch(
+      source.text,
+      /require\(["']node:fs["']\)/,
+      `src/${name} reads files. ${stale("Links in a document")}`,
+    );
+  }
+});
+
+test('security note "Links in a document": a file href goes to the resolver as written, with the bytes it gave', async () => {
+  const document = {
+    profile: { imports: [{ href: "file:///etc/passwd" }] },
+  } as unknown as OscalDocument;
+  const bytes = new TextEncoder().encode(JSON.stringify(catalog()));
+  const requests: string[] = [];
+  const result = await resolveImport(document, "$['profile']['imports'][0]['href']", {
+    resolver: (uri) => {
+      requests.push(uri);
+      return { bytes, retrievalUri: uri };
+    },
+  });
+  assert.deepEqual(requests, ["file:///etc/passwd"], stale("Links in a document"));
+  assert.deepEqual(result.document, catalog(), stale("Links in a document"));
 });
 
 test('security note "Check what you build or change": serialize and the constructor do not check the schema', () => {

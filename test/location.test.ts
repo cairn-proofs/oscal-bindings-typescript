@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareLocations, type Segment, normalizedPath } from "../src/location.ts";
+import { compareLocations, type Segment, normalizedPath, parseNormalizedPath } from "../src/location.ts";
 
 test("normalizedPath writes indexes, names, an empty name and a whole path", () => {
   assert.equal(normalizedPath([]), "$");
@@ -22,6 +22,44 @@ test("normalizedPath escapes each other control character with two lowercase hex
 test("normalizedPath keeps other characters unchanged", () => {
   assert.equal(normalizedPath(['"', "~", "\u007f", "😀"]), "$['\"']['~']['\u007f']['😀']");
   assert.equal(normalizedPath(["plain-name_123"]), "$['plain-name_123']");
+});
+
+test("parseNormalizedPath reads back each path that normalizedPath writes", () => {
+  const paths: Segment[][] = [
+    [],
+    [0, 12],
+    [""],
+    ["catalog", "metadata"],
+    ["a", 2, "b"],
+    ["\b\f\n\r\t"],
+    ["'", "\\", "a'b\\c"],
+    ["\u0000\u0001\u000b\u001f"],
+    ['"', "~", "\u007f", "😀"],
+    ["plain-name_123"],
+    ["with]bracket", "with space"],
+  ];
+  for (const segments of paths) {
+    assert.deepEqual(parseNormalizedPath(normalizedPath(segments)), segments, normalizedPath(segments));
+  }
+});
+
+test("parseNormalizedPath rejects a path that it does not write", () => {
+  const invalid = [
+    "",
+    "catalog",
+    "$[\"a\"]",
+    "$[01]",
+    "$[-1]",
+    "$[*]",
+    "$['a'] trailing",
+    "$['a'",
+    "$['\\u000A']",
+    "$['\\u0008']",
+    "$['\\u00ff']",
+    "$['\\x20']",
+    "$[0]x",
+  ];
+  for (const path of invalid) assert.equal(parseNormalizedPath(path), undefined, path);
 });
 
 const comesFirst = (a: readonly Segment[], b: readonly Segment[]): boolean => compareLocations(a, b) < 0;

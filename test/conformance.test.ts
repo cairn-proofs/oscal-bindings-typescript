@@ -30,10 +30,10 @@ for (const c of corpus.cases) {
     test(c.id, { skip: `the binding has no code for ${c.operation} yet, and ${owner} owns the case` }, () => {});
     continue;
   }
-  test(c.id, (t) => {
+  test(c.id, async (t) => {
     if (owner !== undefined) t.diagnostic(`expected failure, owned by ${owner}`);
     try {
-      runWithExpectation(EXPECTED_FAILURES, c, () => runCase(adapter, corpus.dir, c));
+      await runWithExpectation(EXPECTED_FAILURES, c, () => runCase(adapter, corpus.dir, c));
     } catch (error) {
       failed.push(c.id);
       throw error;

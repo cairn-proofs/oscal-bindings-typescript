@@ -38,6 +38,7 @@ import {
   parseYamlFile,
 } from "../../src/parse.ts";
 import { serialize, serializeYaml } from "../../src/serialize.ts";
+import { resolveDocumentLink, resolveImport, resolveLink, type Resolver } from "../../src/reference.ts";
 import type { ConstraintFailure } from "./runner.ts";
 import { supportedElementTypes, validateElement } from "../../src/validate-element.ts";
 
@@ -149,6 +150,24 @@ export interface Adapter {
   buildRlink(args: { href: string; "media-type"?: string; hashes?: unknown[] }): unknown;
   /** BMB-004: the resource builder. The `identifier` argument is the `uuid` option. Returns the resource. */
   buildResource(args: { key?: string; title?: string; identifier?: string; "document-ids"?: unknown[] }): unknown;
+  /** REF-010: resolves one import reference. */
+  resolveImport(
+    document: unknown,
+    reference: string,
+    baseUri: string | undefined,
+    resolver: (uri: string) => unknown,
+  ): Promise<{ document: unknown; baseUri: string | undefined }>;
+  /** REF-011: resolves one link to a back-matter resource. */
+  resolveLink(document: unknown, reference: string): unknown;
+  /** REF-016: resolves one document link. */
+  resolveDocumentLink(
+    document: unknown,
+    reference: string,
+    baseUri: string | undefined,
+    resolver: (uri: string) => unknown,
+  ): Promise<{ document: unknown; baseUri: string | undefined }>;
+  /** The `NotFoundError` or `ReadError` of a resolver table entry of a resolve case. */
+  resolverError(category: "not-found" | "read-error", uri: string): unknown;
   /** The corpus category of an error that an operation threw. */
   category(error: unknown): Category;
   /** ERR-009: whether the error is in the category, which includes each descendant of the category. */
@@ -192,6 +211,13 @@ export const adapter: Adapter = {
   buildHash: ({ value, algorithm }) => buildHash(value, algorithm as HashAlgorithm | undefined),
   buildRlink: ({ href, ...options }) => buildRlink(href, options as RlinkOptions),
   buildResource: ({ identifier, ...rest }) => buildResource({ ...(rest as ResourceOptions), uuid: identifier }),
+  resolveImport: (document, reference, baseUri, resolver) =>
+    resolveImport(document as OscalDocument, reference, { baseUri, resolver: resolver as Resolver }),
+  resolveLink: (document, reference) => resolveLink(document as OscalDocument, reference),
+  resolveDocumentLink: (document, reference, baseUri, resolver) =>
+    resolveDocumentLink(document as OscalDocument, reference, { baseUri, resolver: resolver as Resolver }),
+  resolverError: (category, uri) =>
+    category === "not-found" ? new NotFoundError(uri) : new ReadError(uri, { cause: new Error("resolver failure") }),
   category: (error) => {
     if (error instanceof OscalError) return error.category;
     throw error;

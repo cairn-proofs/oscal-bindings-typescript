@@ -23,6 +23,8 @@ runs one time or more. The JSON checks run again on the result. A document with 
 conversion pass. A valid document also gets the check of the constraint manifest. This check adds a cost that grows
 with the size of the document. For a catalog of 10 MiB it adds about 70 ms, and a document of 22 KiB or less takes
 less than 1 ms. [PERFORMANCE.md](../PERFORMANCE.md) has the numbers.
+`resolveImport` and `resolveDocumentLink` parse the bytes of a target as `parse` does. The caller caps the bytes that
+the resolver returns, and a `base64` value of a resource has no size limit.
 **What you lose.** Your service can become unavailable.
 
 **What to do.**
@@ -40,7 +42,8 @@ same text of the input of a builder in `failures[].messages`. The `message` of a
 holds lines of the input. An attacker can put long strings, control characters, or markup there. These can fill your
 logs or add fake log lines. If you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in
 `ReadError.cause` (for example `EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their
-permissions, and their absolute paths.
+permissions, and their absolute paths. The path of a `NotFoundError` or a `ReadError` of a resolve operation can hold a
+URI or an `href` of the document, and `ReadError.cause` can hold the error of the resolver of the caller.
 
 **What you lose.** Your logs can contain false entries. An attacker can learn the layout of your file system.
 
@@ -105,8 +108,10 @@ then accepts it.
 ### Links in a document
 
 **Risk.** The schema accepts any URI in an `href`, including the `href` of an `rlink`. A document can hold a `file:` URI,
-a `javascript:` URI, an internal network address, or a cloud-metadata address. The binding never fetches or renders an
-`href`. If your code does, an attacker can make your server request internal addresses, read local files, or run script
+a `javascript:` URI, an internal network address, or a cloud-metadata address. The binding does not fetch or render an
+`href` itself. `resolveImport` and `resolveDocumentLink` give an absolute URI that comes from the document to the
+resolver of the caller, and they read a target only through that resolver. `resolveLink` reads no target. If your
+resolver reads the URI, an attacker can make your server request internal addresses, read local files, or run script
 in the page of a user.
 
 **What you lose.** Your network, your files, and your users are at risk.
@@ -117,6 +122,8 @@ in the page of a user.
 2. In a server-side fetch, block loopback addresses, private addresses, and cloud-metadata addresses.
 3. Escape the `href` when you render it.
 4. Never put an `href` in a `javascript:` link.
+5. Apply items 1 and 2 in the resolver that you give to `resolveImport` and `resolveDocumentLink`. Throw a `ReadError`
+   for a URI that the resolver refuses, and cap the size of the bytes that it returns.
 
 ## 3. What am I responsible for?
 
