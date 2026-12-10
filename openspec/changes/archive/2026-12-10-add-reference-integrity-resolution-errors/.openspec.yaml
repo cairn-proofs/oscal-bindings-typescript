@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-10
+# The contract is in the oscal-bindings-specs store. This change adds the error classes of ERR-014 to ERR-016 and adds
+# no requirement of its own.
+skip_specs: true

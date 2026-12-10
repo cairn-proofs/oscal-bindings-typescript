@@ -11,11 +11,14 @@ import {
   BuilderError,
   DocumentTypeMismatchError,
   type FailureEntry,
+  IntegrityError,
   LimitExceededError,
   NotFoundError,
   OscalError,
   ParseError,
   ReadError,
+  ReferenceResolutionError,
+  ResolutionError,
   UnknownElementTypeError,
 } from "../../src/errors.ts";
 import type { HashAlgorithm, OscalDocument } from "../../src/generated/oscal.ts";
@@ -75,6 +78,9 @@ const categoryClasses: Record<Category, abstract new (...args: never[]) => Oscal
   "unknown-element-type": UnknownElementTypeError,
   "limit-exceeded": LimitExceededError,
   "builder-error": BuilderError,
+  "reference-error": ReferenceResolutionError,
+  "integrity-error": IntegrityError,
+  "resolution-error": ResolutionError,
 };
 
 /** FAC-002: the values that the facade reads. */
@@ -192,7 +198,7 @@ export const adapter: Adapter = {
   },
   inCategory: (error, category) => {
     if (!(error instanceof OscalError)) throw error;
-    // The binding has no class for some categories of the corpus. An error is in none of them (D2).
+    // A category that the corpus does not name has no class. An error is in no such category.
     const errorClass = categoryClasses[category];
     return errorClass !== undefined && error instanceof errorClass;
   },
