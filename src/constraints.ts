@@ -585,7 +585,7 @@ export class Manifest {
       if (reported.has(dedupeKey)) return;
       reported.add(dedupeKey);
       const id = entries[i].e.id;
-      // CNS-021: an entry that can fail has an id. A missing id is a defect of the manifest and not of the input.
+      // An entry that can fail has an id. A missing id is a defect of the manifest and not of the input.
       if (typeof id !== "string")
         throw new Error(`the constraint manifest has an entry with no id that failed at ${location}`);
       failures.push(key === undefined ? { id, location } : { id, location, key });

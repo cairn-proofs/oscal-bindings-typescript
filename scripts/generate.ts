@@ -387,7 +387,7 @@ export function generate(schema: Json, manifest: Manifest): GenerateResult {
         `  { elementType: ${JSON.stringify(r.elementType)}, typeName: ${JSON.stringify(r.typeName)}, ` +
         `pointer: ${JSON.stringify(r.pointer)}${r.singleOrMany ? ", singleOrMany: true" : ""} },`,
     );
-  // The table of union sites (NAM-020).
+  // The table of union sites.
   const unionSites = manifest.types
     .filter((entry) => entry.kind === "union")
     .flatMap((entry) =>
@@ -418,7 +418,7 @@ export function generate(schema: Json, manifest: Manifest): GenerateResult {
     ...table,
     "];",
     "",
-    "/** One row for each site of a nested union of the manifest (NAM-020). */",
+    "/** One row for each site of a nested union of the manifest. */",
     "export interface UnionSite {",
     "  /** The JSON pointer of the schema node that holds the `anyOf` of the union. */",
     "  readonly pointer: string;",

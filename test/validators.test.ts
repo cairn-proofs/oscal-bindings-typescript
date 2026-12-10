@@ -149,7 +149,7 @@ test("the fail-fast validator stops at the first error", () => {
   assert.ok((pair.full.errors?.length ?? 0) >= 2);
 });
 
-// Nested-union branch selection of a parse error (PRS-014, NAM-020).
+// Nested-union branch selection of a parse error (PRS-014).
 
 type Parse = typeof import("../src/parse.ts");
 type ValidateElement = typeof import("../src/validate-element.ts");
@@ -210,7 +210,7 @@ test("a parameter that holds the properties of both branches gives the failures 
   assert.deepEqual(failures, allEntries(document));
 });
 
-test("NAM-020.01: a catalog group that holds only a title parses", async () => {
+test("a catalog group that holds only a title parses", async () => {
   const { parse } = (await import("../src/parse.ts")) as Parse;
   assert.doesNotThrow(() => parse(JSON.stringify(catalogWith({ groups: [{ title: "G" }] }))));
 });

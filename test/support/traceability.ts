@@ -8,7 +8,7 @@ export interface Entry {
 
 /**
  * Checks a traceability record and returns one message for each problem:
- * 1. SRF-007: the record conforms to the JSON Schema of the store.
+ * 1. The record conforms to the JSON Schema of the store.
  * 2. SRF-004: each identifier in a `requirements` field is in the requirement index. The `binding-local` field names
  *    a requirement of this repo, so this check does not read it.
  * 3. SRF-003: each operation name occurs in one entry only.

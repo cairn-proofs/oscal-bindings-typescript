@@ -13,6 +13,7 @@ import {
   runWithExpectation,
   unofferedReason,
   type Case,
+  type ConstraintFailure,
 } from "./support/runner.ts";
 
 const corpus = loadCorpus(artifactPaths(await ensureSpecArtifact()).corpus);
@@ -22,7 +23,8 @@ class FakeError extends Error {
     readonly category: string,
     readonly count: number,
     message: string,
-    readonly constraints: string[] = [],
+    readonly constraints: ConstraintFailure[] = [],
+    readonly locations: string[] = [],
   ) {
     super(message);
   }
@@ -37,7 +39,7 @@ function conforming(c: Case): Adapter {
   /** The one document that each parse of a passing case returns. The serializer gives the expected JSON for it only. */
   const marker = { marker: true };
   const fail = (): never => {
-    throw new FakeError(c["expected-category"] as string, c["expected-min-failures"] ?? 1, `fails at ${path.join(corpus.dir, c.input)}`, c["expected-constraints"]);
+    throw new FakeError(c["expected-category"] as string, c["expected-min-failures"] ?? 1, `fails at ${path.join(corpus.dir, c.input)}`, c["expected-constraints"], c["expected-locations"]);
   };
   const expectedJson = () => fs.readFileSync(path.join(corpus.dir, c.expected as string), "utf8");
   const throwing = c["expected-category"] !== undefined;
@@ -50,7 +52,7 @@ function conforming(c: Case): Adapter {
   /** A builder that checks its arguments, and then answers from the corpus data of the case. */
   const build = (args: unknown): unknown => {
     assert.deepEqual(args, c.arguments);
-    if (throwing) throw new FakeError(c["expected-category"] as string, 1, "the builder fails");
+    if (throwing) throw new FakeError(c["expected-category"] as string, 1, "the builder fails", c["expected-constraints"]);
     if (c["expected-uuid"] !== undefined) return { uuid: c["expected-uuid"] };
     const element = structuredClone(c["expected-element"]) as Record<string, unknown>;
     const generated = c.operation === "build-resource" && c.arguments?.key === undefined && c.arguments?.identifier === undefined;
@@ -66,7 +68,11 @@ function conforming(c: Case): Adapter {
     validateElement: () =>
       throwing
         ? fail()
-        : { valid: c["expected-valid"] as boolean, constraintIds: [...(c["expected-constraints"] ?? [])] },
+        : {
+            valid: c["expected-valid"] as boolean,
+            constraintFailures: [...(c["expected-constraints"] ?? [])],
+            locations: [...(c["expected-locations"] ?? [])],
+          },
     elementTypes: () => JSON.parse(expectedJson()) as string[],
     assessmentPeriod: () => (throwing ? fail() : (c["expected-period"] as { start: string | null; end: string | null })),
     parseYaml: () => (c.operation === "yaml-parse" ? fail() : marker),
@@ -80,7 +86,8 @@ function conforming(c: Case): Adapter {
     category: (error) => (error as FakeError).category,
     inCategory: (error, category) => inTree((error as FakeError).category, category),
     failureCount: (error) => (error as FakeError).count,
-    constraintIds: (error) => [...(error as FakeError).constraints],
+    constraintFailures: (error) => [...(error as FakeError).constraints],
+    failureLocations: (error) => [...(error as FakeError).locations],
     limitOf: () => undefined,
   };
 }
@@ -167,29 +174,35 @@ const changes: Array<[string, Case, (a: Adapter, c: Case) => Partial<Adapter>]> 
   [
     "validate-element: wrong validity",
     firstOf("validate-element", (c) => c["expected-valid"] !== undefined),
-    (_a, c) => ({ validateElement: () => ({ valid: !c["expected-valid"], constraintIds: [] }) }),
+    (_a, c) => ({ validateElement: () => ({ valid: !c["expected-valid"], constraintFailures: [], locations: [] }) }),
   ],
   [
     "validate-element: one constraint id less",
     byId("element/hash-wrong-length"),
-    () => ({ validateElement: () => ({ valid: false, constraintIds: [] }) }),
+    () => ({ validateElement: () => ({ valid: false, constraintFailures: [], locations: [] }) }),
   ],
   [
     "validate-element: one constraint id more",
     byId("element/hash-wrong-length"),
     (_a, c) => ({
-      validateElement: () => ({ valid: false, constraintIds: [...(c["expected-constraints"] ?? []), "extra-constraint"] }),
+      validateElement: () => ({
+        valid: false,
+        constraintFailures: [...(c["expected-constraints"] ?? []), { id: "extra-constraint", location: "$[0]" }],
+        locations: [],
+      }),
     }),
   ],
   [
     "validate-element: another constraint id",
     byId("element/hash-wrong-length"),
-    () => ({ validateElement: () => ({ valid: false, constraintIds: ["other-constraint"] }) }),
+    () => ({
+      validateElement: () => ({ valid: false, constraintFailures: [{ id: "other-constraint", location: "$[0]" }], locations: [] }),
+    }),
   ],
   [
     "validate-element: no error",
     firstOf("validate-element", (c) => c["expected-category"] !== undefined),
-    () => ({ validateElement: () => ({ valid: true, constraintIds: [] }) }),
+    () => ({ validateElement: () => ({ valid: true, constraintFailures: [], locations: [] }) }),
   ],
   [
     "validate-element: wrong category",
@@ -381,17 +394,84 @@ const changes: Array<[string, Case, (a: Adapter, c: Case) => Partial<Adapter>]> 
   [
     "parse: one constraint id less",
     byId("parse/constraint/oscal-catalog-metadata-prop-name"),
-    (a) => ({ constraintIds: (e) => a.constraintIds(e).slice(1) }),
+    (a) => ({ constraintFailures: (e) => a.constraintFailures(e).slice(1) }),
   ],
   [
     "parse: one constraint id more",
     byId("parse/constraint/oscal-catalog-metadata-prop-name"),
-    (a) => ({ constraintIds: (e) => [...a.constraintIds(e), "oscal-catalog-metadata-prop-name"] }),
+    (a) => ({
+      constraintFailures: (e) => [...a.constraintFailures(e), { id: "oscal-catalog-metadata-prop-name", location: "$" }],
+    }),
   ],
   [
     "parse: one of two repeats of a constraint id less",
     byId("parse/constraint/oscal-metadata-prop-name-values-metadata"),
-    (a) => ({ constraintIds: (e) => a.constraintIds(e).slice(1) }),
+    (a) => ({ constraintFailures: (e) => a.constraintFailures(e).slice(1) }),
+  ],
+  [
+    "parse: a constraint failure at another location",
+    byId("parse/constraint/oscal-catalog-metadata-prop-name"),
+    (a) => ({ constraintFailures: (e) => a.constraintFailures(e).map((f) => ({ ...f, location: "$['other']" })) }),
+  ],
+  [
+    "parse: one repeat of a pair more",
+    byId("parse/constraint/oscal-metadata-prop-name-values-metadata"),
+    (a) => ({ constraintFailures: (e) => [...a.constraintFailures(e), a.constraintFailures(e)[0]] }),
+  ],
+  [
+    "parse: one repeat of a pair replaced by a pair at another location",
+    byId("parse/constraint/oscal-metadata-prop-name-values-metadata"),
+    (a) => ({
+      constraintFailures: (e) => {
+        const [first, ...rest] = a.constraintFailures(e);
+        return [...rest, { ...first, location: "$['other']" }];
+      },
+    }),
+  ],
+  [
+    "parse: one location of a schema failure less",
+    byId("parse/two-failures"),
+    (a) => ({ failureLocations: (e) => a.failureLocations(e).slice(1) }),
+  ],
+  [
+    "parse: one location of a schema failure more",
+    byId("parse/two-failures"),
+    (a) => ({ failureLocations: (e) => [...a.failureLocations(e), "$['catalog']"] }),
+  ],
+  [
+    "parse: another location of a schema failure",
+    byId("parse/unknown-field-top"),
+    () => ({ failureLocations: () => ["$['catalog']['metadata']"] }),
+  ],
+  [
+    "validate-element: a constraint failure at another location",
+    byId("element/hash-wrong-length"),
+    (a, c) => ({
+      validateElement: (type, value) => ({
+        ...a.validateElement(type, value),
+        constraintFailures: (c["expected-constraints"] ?? []).map((f) => ({ ...f, location: "$[0]" })),
+      }),
+    }),
+  ],
+  [
+    "validate-element: another location of a schema failure",
+    byId("element/property-invalid-name"),
+    (a) => ({ validateElement: (type, value) => ({ ...a.validateElement(type, value), locations: ["$[0]"] }) }),
+  ],
+  [
+    "validate-element: no location of a schema failure",
+    byId("element/property-invalid-name"),
+    (a) => ({ validateElement: (type, value) => ({ ...a.validateElement(type, value), locations: [] }) }),
+  ],
+  [
+    "build-hash: a constraint failure at another location",
+    byId("build-hash/wrong-length"),
+    (a) => ({ constraintFailures: (e) => a.constraintFailures(e).map((f) => ({ ...f, location: "$[0]" })) }),
+  ],
+  [
+    "build-resource: no constraint failure",
+    byId("build-resource/duplicate-rlink-href"),
+    () => ({ constraintFailures: () => [] }),
   ],
   ["yaml-parse: no error", firstOf("yaml-parse"), () => ({ parseYaml: () => ({}) })],
   ["yaml-parse: wrong category", firstOf("yaml-parse"), () => ({ category: () => "other" })],
@@ -408,16 +488,23 @@ for (const [name, c, change] of changes) {
 test("the same constraint ids in another order pass", () => {
   const c = byId("parse/constraint/oscal-metadata-prop-name-values-metadata");
   const base = conforming(c);
-  runCase({ ...base, constraintIds: (e) => base.constraintIds(e).reverse() }, corpus.dir, c);
+  runCase({ ...base, constraintFailures: (e) => base.constraintFailures(e).reverse() }, corpus.dir, c);
   const mixed = byId("parse/constraint/oscal-catalog-metadata-prop-name");
   const mixedBase = conforming(mixed);
-  runCase({ ...mixedBase, constraintIds: (e) => mixedBase.constraintIds(e).reverse() }, corpus.dir, mixed);
+  runCase({ ...mixedBase, constraintFailures: (e) => mixedBase.constraintFailures(e).reverse() }, corpus.dir, mixed);
 });
 
+test("the same locations of schema failures in another order pass", () => {
+  const c = byId("parse/two-failures");
+  const base = conforming(c);
+  runCase({ ...base, failureLocations: () => ["$['catalog']['metadata']", "$['catalog']['metadata']"] }, corpus.dir, c);
+  const other = byId("parse/schema-and-constraint-failure");
+  runCase(conforming(other), corpus.dir, other);
+});
 test("a parse error that identifies a limit passes with a list of constraint ids that differs", () => {
   const c = byId("parse/constraint/oscal-catalog-metadata-prop-name");
   const base = conforming(c);
-  runCase({ ...base, limitOf: () => "nesting-depth", constraintIds: () => [] }, corpus.dir, c);
+  runCase({ ...base, limitOf: () => "nesting-depth", constraintFailures: () => [] }, corpus.dir, c);
 });
 
 test("the runner normalizes a bound of an assessment period before it compares the bound", () => {
@@ -508,6 +595,21 @@ test("the runner skips each case of an operation that the binding does not offer
   assert.equal(unofferedReason(byId("yaml-parse/syntax-error")), undefined);
 });
 
+test("the runner skips a case with yaml false, because the binding offers YAML, and runs a case with yaml true", () => {
+  const without = byId("resolve-import/yaml-target-without-yaml");
+  assert.match(unofferedReason(without) as string, /offers YAML/);
+  assert.equal(unofferedReason(byId("resolve-import/yaml-target")), undefined);
+  assert.equal(unofferedReason(byId("resolve-import/absolute-href")), undefined);
+});
+test("each of the five new operations is pending, and no other operation is", () => {
+  const operations = ["resolve-import", "resolve-link", "resolve-document-link", "resolve-profile", "check-remote-constraints"];
+  for (const operation of operations) {
+    const c = firstOf(operation, (x) => x.yaml !== false);
+    assert.equal(isPendingCase(c), true, operation);
+    assert.throws(() => runCase(conforming(c), corpus.dir, c), /unknown operation/, operation);
+  }
+  assert.deepEqual([...new Set(corpus.cases.filter(isPendingCase).map((c) => c.operation))].sort(), operations.sort());
+});
 test("the facade case of the bytes input form gives raw bytes to the facade", () => {
   const c = byId("facade/profile");
   let seen: unknown;

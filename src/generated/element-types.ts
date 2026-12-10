@@ -262,7 +262,7 @@ export const elementTypes: readonly ElementType[] = [
   { elementType: "threat-id-system", typeName: "ThreatIdSystem", pointer: "#/definitions/oscal-complete-oscal-assessment-common:threat-id/properties/system" },
 ];
 
-/** One row for each site of a nested union of the manifest (NAM-020). */
+/** One row for each site of a nested union of the manifest. */
 export interface UnionSite {
   /** The JSON pointer of the schema node that holds the `anyOf` of the union. */
   readonly pointer: string;

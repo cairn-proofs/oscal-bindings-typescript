@@ -10,8 +10,24 @@ npm run check
 The toolchain includes `actionlint`. Run `actionlint` after a change to a file in `.github/workflows/`.
 
 The check gate downloads a pinned spec artifact release from cairn-proofs/oscal-bindings-specs over HTTPS. The pin is
-release `v0.11.0+oscal.1.2.3`, and `scripts/spec-artifact.ts` holds its sha256. A change that moves the pin also sets `version` in `spec-pin.json`, which
-the spec-pin badge of the README reads. `test/spec-pin.test.ts` fails when the two differ.
+release `v0.11.0+oscal.1.2.3`. The record `openspec/traceability.json` holds the pin in `pin`. It names the vendored
+archive in `vendor/` and its sha256. `scripts/spec-artifact.ts` holds the same sha256 in `SPEC_ARTIFACT_SHA256`, for
+generation and for the tests. `test/binding-record.test.ts` fails when the archive, `pin.sha256` and the script differ.
+
+To move the pin:
+
+1. Put the new archive in `vendor/`, and replace `pin` in the record.
+2. Replace `SPEC_ARTIFACT_VERSION` and `SPEC_ARTIFACT_SHA256` in `scripts/spec-artifact.ts`.
+3. Run `templates/binding/bin/install.sh` of the new archive in the repository root, with no `--archive` and no
+   `--sha256`.
+4. Give a status to each new requirement in `requirements` of the record.
+5. Run the binding checker of the new archive with `--write`, so that it refreshes `badge`. To state the result of the
+   corpus, run `OSCAL_CORPUS_RESULTS=tmp/corpus-results.json npx tsx --test test/conformance.test.ts`, and add
+   `--results tmp/corpus-results.json` to the checker.
+
+The hook `.githooks/pre-commit` runs the binding checker and `openspec validate --all --strict` before each commit. A
+fresh clone has the hook off. To turn it on, run `git config core.hooksPath .githooks`. The binding checker needs
+Node.js 22 or later and git.
 
 `npm run generate` reads two manifests of the artifact: the naming manifest `names.json`, and the constraint manifest
 `constraints.json`. It copies the schema and the constraint manifest into `src/generated/`. It stops when the constraint
@@ -32,6 +48,14 @@ the check gate.
   `build-rlink`, and `build-resource` cases pass, except the cases that `expected-failures.json` lists.
   The runner skips `yaml-parse-typed`. The binding offers no typed YAML parser, and the corpus README tells a binding
   to skip the operation when YAML is optional for its typed parsers (YML-007).
+  The runner also skips each case with `yaml` set to `false`, because the binding offers YAML.
+  The five operations `resolve-import`, `resolve-link`, `resolve-document-link`, `resolve-profile` and
+  `check-remote-constraints` are pending. The binding has no code for them, so the conformance test reports each of
+  their cases as not run, with the owner issue as the reason. `expected-failures.json` lists each of these cases. The
+  issue that implements an operation removes it from `PENDING_OPERATIONS` in `test/support/runner.ts` and removes its
+  entries from the list.
+  When `OSCAL_CORPUS_RESULTS` names a file, the conformance test writes the arrays `failed` and `expected` to that
+  file. The binding checker reads it with `--results`.
   `test/conformance/expected-failures.json` lists each case that the binding does not pass yet, with the issue that
   owns it as the reason. A listed case that passes fails the run, and so does a listed id that is not in the corpus.
   The unit tests that read corpus inputs directly do not use a listed case. A change that fixes a case removes its

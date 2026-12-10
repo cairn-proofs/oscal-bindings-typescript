@@ -10,6 +10,7 @@ import {
   AccessError,
   BuilderError,
   DocumentTypeMismatchError,
+  type FailureEntry,
   LimitExceededError,
   NotFoundError,
   OscalError,
@@ -34,6 +35,7 @@ import {
   parseYamlFile,
 } from "../../src/parse.ts";
 import { serialize, serializeYaml } from "../../src/serialize.ts";
+import type { ConstraintFailure } from "./runner.ts";
 import { supportedElementTypes, validateElement } from "../../src/validate-element.ts";
 
 /** The typed parser of each root key. */
@@ -93,6 +95,12 @@ const viewOf = (doc: OscalDoc): FacadeView => ({
   uuid: doc.uuid,
 });
 
+/** The `constraint` and the `location` of each failure entry that has a constraint. */
+const constraintFailuresOf = (failures: readonly FailureEntry[]): ConstraintFailure[] =>
+  failures.flatMap((f) => (f.constraint === undefined ? [] : [{ id: f.constraint, location: f.location }]));
+/** The `location` of each failure entry that has no constraint. */
+const locationsOf = (failures: readonly FailureEntry[]): string[] =>
+  failures.flatMap((f) => (f.constraint === undefined ? [f.location] : []));
 /** The operations of the binding that the corpus uses. */
 export interface Adapter {
   /** PRS-001: the generic parse. */
@@ -107,8 +115,14 @@ export interface Adapter {
   serialize(document: unknown): string;
   /** ERR-002: the non-raising validity check. */
   isValid(input: string | Uint8Array): boolean;
-  /** ELV-001: the validation of a standalone element. Returns the validity and the `constraint` of each failure entry that has one. */
-  validateElement(elementType: string, value: unknown): { valid: boolean; constraintIds: string[] };
+  /**
+   * ELV-001: the validation of a standalone element. Returns the validity, the `constraint` and the `location` of each
+   * failure entry that has a constraint, and the `location` of each failure entry that has none.
+   */
+  validateElement(
+    elementType: string,
+    value: unknown,
+  ): { valid: boolean; constraintFailures: ConstraintFailure[]; locations: string[] };
   /** ELV-002: the list of supported element-type names. */
   elementTypes(): readonly string[];
   /** FAC-004: the assessment period accessor on the facade of a parsed document. */
@@ -135,8 +149,10 @@ export interface Adapter {
   inCategory(error: unknown, category: Category): boolean;
   /** The count of structured failure entries of a parse error. */
   failureCount(error: unknown): number;
-  /** PRS-015: the `constraint` of each failure entry of a parse error that has one. */
-  constraintIds(error: unknown): string[];
+  /** PRS-015: the `constraint` and the `location` of each failure entry of a parse error or a builder error that has a constraint. */
+  constraintFailures(error: unknown): ConstraintFailure[];
+  /** PRS-021: the `location` of each failure entry of a parse error that has no constraint. */
+  failureLocations(error: unknown): string[];
   /** ERR-010: the `limit` of the error, or `undefined` when no limit stopped the operation. */
   limitOf(error: unknown): string | undefined;
 }
@@ -156,7 +172,8 @@ export const adapter: Adapter = {
     const result = validateElement(elementType, value);
     return {
       valid: result.valid,
-      constraintIds: result.failures.flatMap((failure) => (failure.constraint === undefined ? [] : [failure.constraint])),
+      constraintFailures: constraintFailuresOf(result.failures),
+      locations: locationsOf(result.failures),
     };
   },
   elementTypes: supportedElementTypes,
@@ -175,12 +192,13 @@ export const adapter: Adapter = {
   },
   inCategory: (error, category) => {
     if (!(error instanceof OscalError)) throw error;
+    // The binding has no class for some categories of the corpus. An error is in none of them (D2).
     const errorClass = categoryClasses[category];
-    if (errorClass === undefined) throw new Error(`${category} is not a category`);
-    return error instanceof errorClass;
+    return errorClass !== undefined && error instanceof errorClass;
   },
   failureCount: (error) => (error instanceof ParseError ? error.failures.length : 0),
-  constraintIds: (error) =>
-    error instanceof ParseError ? error.failures.flatMap((f) => (f.constraint === undefined ? [] : [f.constraint])) : [],
+  constraintFailures: (error) =>
+    error instanceof ParseError || error instanceof BuilderError ? constraintFailuresOf(error.failures) : [],
+  failureLocations: (error) => (error instanceof ParseError ? locationsOf(error.failures) : []),
   limitOf: (error) => (error instanceof OscalError ? error.limit : undefined),
 };

@@ -77,7 +77,7 @@ test("ELV-005.02 a responsible-party with a party that it does not hold is valid
   assert.deepEqual(validateElement("responsible-party", element), { valid: true, failures: [] });
 });
 
-test("CNS-009.01 a property named sort-id with no ns is valid", () => {
+test("CNS-018 a property named sort-id with no ns is valid", () => {
   assert.deepEqual(validateElement("property", { name: "sort-id", value: "x" }), { valid: true, failures: [] });
 });
 

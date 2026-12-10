@@ -48,33 +48,33 @@ test("the released manifest is valid", () => {
   assert.deepEqual(validate(manifest), []);
 });
 
-test("NAM-003.01 a name with a non-identifier character is invalid", () => {
+test("GEN-004 a name with a non-identifier character is invalid", () => {
   assertFails(validate(changed((m) => (entry(m, "Hash").name = "Bad-Name"))), /\/types\/\d+\/name/);
 });
 
-test("NAM-003.03 a name with a final newline is invalid", () => {
+test("GEN-004 a name with a final newline is invalid", () => {
   assertFails(validate(changed((m) => (entry(m, "Hash").name = "Hash\n"))), /\/types\/\d+\/name/);
 });
 
-test("NAM-003.02 a duplicate name is invalid", () => {
+test("GEN-004 a duplicate name is invalid", () => {
   assertFails(validate(changed((m) => (entry(m, "Hash").name = "Link"))), /the name Link occurs more than once/);
 });
 
-test("NAM-003.04 a branch reference to no entry is invalid", () => {
+test("GEN-004 a branch reference to no entry is invalid", () => {
   const m = changed((m) => (entry(m, "CatalogGroup").variants![0].type = "CatalogGroupWithNothing"));
   assertFails(validate(m), /the reference CatalogGroupWithNothing names no entry/);
 });
 
-test("NAM-004.03 a variant property that is not a key of its branch is invalid", () => {
+test("a variant property that is not a key of its branch is invalid", () => {
   const m = changed((m) => (entry(m, "CatalogGroup").variants![0].property = "parts-of-speech"));
   assertFails(validate(m), /parts-of-speech is not a property of the branch/);
 });
 
-test("NAM-012.01, NAM-022.01 an unknown format version is rejected before the release check", () => {
+test("GEN-001, GEN-003 an unknown format version is rejected before the release check", () => {
   assert.deepEqual(validate(changed((m) => (m.format = 2)), { release: "1.2.4" }), ["format 2 is not supported"]);
 });
 
-test("NAM-022.02 an unknown format version is rejected before the JSON Schema check", () => {
+test("GEN-003 an unknown format version is rejected before the JSON Schema check", () => {
   const m = changed((m) => (m.format = 2)) as unknown as JsonObject;
   m.unknown = true;
   const failures = validate(m);
@@ -82,42 +82,42 @@ test("NAM-022.02 an unknown format version is rejected before the JSON Schema ch
   assert.ok(!failures.some((f) => f.startsWith("[json-schema]")));
 });
 
-test("NAM-021.01 a manifest with no format member is invalid", () => {
+test("a manifest with no format member is invalid", () => {
   const m = changed(() => {}) as unknown as JsonObject;
   delete m.format;
   assert.deepEqual(validate(m), ["names.json has no format member"]);
 });
 
-test("NAM-021.01 a manifest that is not a JSON object is invalid", () => {
+test("a manifest that is not a JSON object is invalid", () => {
   for (const m of [[], "names"]) assert.deepEqual(validate(m), ["names.json is not a JSON object"]);
 });
 
-test("NAM-012.02 another OSCAL release is rejected", () => {
+test("GEN-001 another OSCAL release is rejected", () => {
   assertFails(validate(manifest, { release: "1.2.4" }), /oscal-release 1\.2\.3 is not 1\.2\.4/);
 });
 
-test("NAM-002.03 a schema hash mismatch is detected", () => {
+test("a schema hash mismatch is detected", () => {
   const other = Buffer.concat([schemaBytes, Buffer.from("\n")]);
   assertFails(validate(manifest, { schemaBytes: other }), /schema\.sha256 .* is not the sha256/);
 });
 
-test("NAM-013.01 a schema file name with a path is invalid", () => {
+test("a schema file name with a path is invalid", () => {
   assertFails(validate(changed((m) => (m.schema.file = "../schema.json"))), /\/schema\/file/);
 });
 
-test("NAM-009.02 an unresolvable pointer is invalid", () => {
+test("an unresolvable pointer is invalid", () => {
   const m = changed((m) => (entry(m, "Hash").sites = ["#/definitions/oscal-complete-oscal-metadata:no-such"]));
   assertFails(validate(m), /does not resolve/);
 });
 
-test("NAM-009 a __proto__ pointer does not resolve to an inherited member", () => {
+test("a __proto__ pointer does not resolve to an inherited member", () => {
   for (const site of ["#/definitions/__proto__", "#/definitions/constructor", "#/__proto__"]) {
     const m = changed((m) => (entry(m, "Hash").sites = [site]));
     assertFails(validate(m), /does not resolve/);
   }
 });
 
-test("NAM-004.01 an entry without a kind is invalid", () => {
+test("an entry without a kind is invalid", () => {
   const m = changed((m) => delete (entry(m, "Hash") as { kind?: string }).kind);
   assertFails(validate(m), /json-schema/);
 });

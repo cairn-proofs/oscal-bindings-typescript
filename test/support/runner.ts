@@ -10,6 +10,11 @@ import { parse as parseGenericYaml } from "yaml";
 import type { Adapter } from "./adapter.ts";
 import { canonicalize, normalizeDatetime } from "./canonical-json.ts";
 
+/** One constraint failure of the corpus: the `id` of the manifest entry and the location of the failing node. */
+export interface ConstraintFailure {
+  id: string;
+  location: string;
+}
 export interface Case {
   id: string;
   operation: string;
@@ -22,13 +27,31 @@ export interface Case {
   "expected-valid"?: boolean;
   "expected-min-failures"?: number;
   "expected-max-failures"?: number;
-  /** The `id` of each constraint failure, with each repeat. The order is not fixed. */
-  "expected-constraints"?: string[];
+  /** The `id` and the `location` of each constraint failure, with each repeat. The order is not fixed. */
+  "expected-constraints"?: ConstraintFailure[];
+  /** The `location` of each schema failure, with each repeat. The order is not fixed. */
+  "expected-locations"?: string[];
   arguments?: Record<string, unknown>;
   "expected-period"?: { start: string | null; end: string | null };
   "expected-absent-keys"?: string[];
   "expected-uuid"?: string;
   "expected-element"?: unknown;
+  /** The Normalized Path of the import or the link of a resolve operation. */
+  reference?: string;
+  /** The base URI of the input. */
+  "base-uri"?: string;
+  /** The table that gives the result of each URI that a resolve operation requests. */
+  resolver?: Record<string, { input?: string; "retrieval-uri"?: string; category?: string }>;
+  /** True when only a binding that offers YAML runs the case, and false when only a binding without YAML runs it. */
+  yaml?: boolean;
+  /** The base URI of the target of a resolve operation, or null when the target has none. */
+  "expected-base-uri"?: string | null;
+  /** The URIs that the operation gives to the resolver, in order. */
+  "expected-requests"?: string[];
+  /** The `last-modified` value of the catalog that `resolve-profile` gives. */
+  timestamp?: string;
+  /** The strict flag of `check-remote-constraints`. */
+  strict?: boolean;
 }
 
 export interface Corpus {
@@ -109,17 +132,33 @@ function reportsIn(corpusDir: string, adapter: Adapter, c: Case, category: strin
   return error;
 }
 
+/** The items of a list in the order of their JSON text, so that two lists with the same items compare as equal. */
+const sortedByJson = <T>(items: readonly T[]): T[] =>
+  items.map((item) => [JSON.stringify(item), item] as const).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, item]) => item);
+/** The pairs of `id` and `location`, with the key order that the comparison needs. */
+const pairsOf = (failures: readonly ConstraintFailure[]): ConstraintFailure[] =>
+  sortedByJson(failures.map(({ id, location }) => ({ id, location })));
+/** Asserts that two lists of pairs hold the same pairs, with each repeat (a multiset comparison). */
+function assertSamePairs(c: Case, actual: readonly ConstraintFailure[], expected: readonly ConstraintFailure[]): void {
+  assert.deepEqual(pairsOf(actual), pairsOf(expected), `${c.id}: wrong constraint failures`);
+}
+/** Asserts that two lists of locations hold the same locations, with each repeat (a multiset comparison). */
+function assertSameLocations(c: Case, actual: readonly string[], expected: readonly string[]): void {
+  assert.deepEqual(sortedByJson(actual), sortedByJson(expected), `${c.id}: wrong failure locations`);
+}
 /**
- * The corpus README rule of `expected-constraints` (design D8): when the error identifies no limit, the sorted `id`
- * values of its constraint failures equal the sorted list, with each repeat. The operation `validate-element` applies
- * the rule to its result and not to an error. The builder operations check only the error category of their cases.
+ * The corpus README rules of `expected-constraints` and `expected-locations`: when the error identifies no limit, the
+ * pairs of `id` and `location` of its constraint failures equal the list, and the locations of its schema failures
+ * equal the list, each as a multiset. The operation `validate-element` applies the rules to its result and not to an
+ * error. The builder cases with an error category apply the first rule to the failures of the builder error.
  */
 function checkConstraints(adapter: Adapter, c: Case, error: unknown): void {
+  if (adapter.limitOf(error) !== undefined) return;
   const expected = c["expected-constraints"];
-  if (expected === undefined || adapter.limitOf(error) !== undefined) return;
-  assert.deepEqual(adapter.constraintIds(error).sort(), [...expected].sort(), `${c.id}: wrong constraint failures`);
+  if (expected !== undefined) assertSamePairs(c, adapter.constraintFailures(error), expected);
+  const locations = c["expected-locations"];
+  if (locations !== undefined) assertSameLocations(c, adapter.failureLocations(error), locations);
 }
-
 function checkFailureCount(adapter: Adapter, c: Case, error: unknown): void {
   const count = adapter.failureCount(error);
   const min = c["expected-min-failures"];
@@ -129,12 +168,18 @@ function checkFailureCount(adapter: Adapter, c: Case, error: unknown): void {
 }
 
 /**
- * The operations of the corpus that runCase has no rules for yet. The change that adds the rules of an operation
- * removes it from this list. Until then, each case of the operation is in expected-failures.json, because runCase
- * rejects an operation that it does not know. The list is empty, because runCase has rules for each operation.
+ * The operations of the corpus that runCase has no rules for yet, because the binding has no code for them. The change
+ * that adds the rules of an operation removes it from this set, and removes the cases of the operation from
+ * expected-failures.json. Until then, test/conformance.test.ts reports each case of the operation as not run, with the
+ * owner of the case as the reason, because runCase rejects an operation that it does not know.
  */
-export const PENDING_OPERATIONS: ReadonlySet<string> = new Set();
-
+export const PENDING_OPERATIONS: ReadonlySet<string> = new Set([
+  "resolve-import",
+  "resolve-link",
+  "resolve-document-link",
+  "resolve-profile",
+  "check-remote-constraints",
+]);
 /** True when runCase rejects the case, because its operation is pending. */
 export function isPendingCase(c: Case): boolean {
   return PENDING_OPERATIONS.has(c.operation);
@@ -148,8 +193,15 @@ export const UNOFFERED_OPERATIONS: ReadonlyMap<string, string> = new Map([
   ["yaml-parse-typed", "the binding offers no typed YAML parser, and YML-007 makes these parsers optional"],
 ]);
 
-/** The reason that the binding skips the operation of the case, or undefined when it offers the operation. */
-export const unofferedReason = (c: Case): string | undefined => UNOFFERED_OPERATIONS.get(c.operation);
+/**
+ * The reason that the binding skips the case, or undefined when it runs the case. The binding skips an operation that
+ * it does not offer. It offers YAML, so it also skips a case with `yaml` false.
+ */
+export function unofferedReason(c: Case): string | undefined {
+  const operation = UNOFFERED_OPERATIONS.get(c.operation);
+  if (operation !== undefined) return operation;
+  return c.yaml === false ? "the case is for a binding that offers no YAML, and this binding offers YAML" : undefined;
+}
 
 /** Writes `text` to a file in a new temporary directory, runs `action` with the path, and removes the directory. */
 function withTempFile<T>(text: string, action: (file: string) => T): T {
@@ -240,9 +292,9 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
         const result = adapter.validateElement(elementType, value);
         assert.equal(result.valid, c["expected-valid"], `${c.id}: wrong validity`);
         const expected = c["expected-constraints"];
-        if (expected !== undefined) {
-          assert.deepEqual([...result.constraintIds].sort(), [...expected].sort(), `${c.id}: wrong constraint failures`);
-        }
+        if (expected !== undefined) assertSamePairs(c, result.constraintFailures, expected);
+        const locations = c["expected-locations"];
+        if (locations !== undefined) assertSameLocations(c, result.locations, locations);
       } else {
         reports(adapter, c, category, () => adapter.validateElement(elementType, value));
       }
@@ -283,7 +335,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
           ? adapter.buildHash((c.arguments ?? {}) as { value: string; algorithm?: string })
           : adapter.buildRlink((c.arguments ?? {}) as { href: string; "media-type"?: string; hashes?: unknown[] });
       if (category !== undefined) {
-        reports(adapter, c, category, build);
+        checkConstraints(adapter, c, reports(adapter, c, category, build));
         return;
       }
       assertElementEqual(c, build(), c["expected-element"], "the result");
@@ -292,7 +344,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
     case "build-resource": {
       const args = (c.arguments ?? {}) as { key?: string; title?: string; identifier?: string; "document-ids"?: unknown[] };
       if (category !== undefined) {
-        reports(adapter, c, category, () => adapter.buildResource(args));
+        checkConstraints(adapter, c, reports(adapter, c, category, () => adapter.buildResource(args)));
         return;
       }
       const resource = adapter.buildResource(args) as Record<string, unknown>;
