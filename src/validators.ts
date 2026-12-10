@@ -399,12 +399,22 @@ function selectedErrors(full: ValidateFunction, value: unknown): ErrorObject[] {
 
 /**
  * One entry for each fault of the schema (PRS-021, PRS-022), with the failures of the selected branches only
- * (PRS-014). The prefix sets the location of an element in its single-item array (ELV-006).
+ * (PRS-014). The prefix sets the location of an element in its single-item array (ELV-006). An element of a
+ * single-or-many type is one item or a list of items (CNS-023). The JSON type of an array or an object selects its
+ * branch, so the `type` errors and the `anyOf` error of the root belong to the branch that the value does not take, and
+ * are no fault of the value.
  */
 export function collectSelected(
   full: ValidateFunction,
   value: unknown,
   prefix: readonly Segment[] = [],
+  singleOrMany = false,
 ): FailureEntry[] {
-  return toEntries(selectedErrors(full, value), value, prefix);
+  let errors = selectedErrors(full, value);
+  if (singleOrMany && value !== null && typeof value === "object") {
+    errors = errors.filter(
+      (error) => error.instancePath !== "" || (error.keyword !== "type" && error.keyword !== "anyOf"),
+    );
+  }
+  return toEntries(errors, value, prefix);
 }

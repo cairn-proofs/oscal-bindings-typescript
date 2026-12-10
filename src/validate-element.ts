@@ -26,6 +26,9 @@ export interface ElementValidationResult {
   readonly failures: readonly FailureEntry[];
 }
 
+const singleOrManyTypes: ReadonlySet<string> = new Set(
+  elementTypes.filter((row) => row.singleOrMany).map((row) => row.elementType),
+);
 const names: readonly string[] = Object.freeze(elementTypes.map((row) => row.elementType));
 
 /**
@@ -41,7 +44,7 @@ export function validateElement(elementType: string, value: unknown): ElementVal
   if (validators === undefined) throw new UnknownElementTypeError(elementType);
   if (exceedsDepthLimit(value)) throw new LimitExceededError("nesting-depth", depthLimitMessage);
   if (!passes(validators.failFast, value))
-    return { valid: false, failures: collectSelected(validators.full, value, [0]) };
+    return { valid: false, failures: collectSelected(validators.full, value, [0], singleOrManyTypes.has(elementType)) };
   const broken = elementConstraintFailures(elementType, value);
   if (broken.length === 0) return { valid: true, failures: [] };
   return { valid: false, failures: constraintEntries(broken) };

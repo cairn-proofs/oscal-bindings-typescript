@@ -147,3 +147,25 @@ test("an element that fails the schema and breaks a manifest entry gives no entr
   assert.ok(result.failures.length > 0);
   for (const entry of result.failures) assert.equal(entry.constraint, undefined);
 });
+
+test("ELV-006 a single-or-many element that is a list gives no fault of the unselected object branch", () => {
+  const result = validateElement("mapping-collection-mappings", [{ uuid: "x" }, {}]);
+  assert.equal(result.valid, false);
+  const locations = result.failures.map((entry) => entry.location);
+  assert.ok(locations.length > 0);
+  assert.ok(!locations.includes("$[0]"), `no entry at the array itself: ${locations.join(", ")}`);
+  assert.ok(locations.every((location) => location.startsWith("$[0][")));
+});
+
+test("ELV-006 a single-or-many element that is one item gives no fault of the unselected array branch", () => {
+  const result = validateElement("mapping-collection-mappings", { uuid: "x" });
+  assert.equal(result.valid, false);
+  for (const entry of result.failures) assert.ok(!entry.messages.some((m) => m === "must be array" || m.includes("anyOf")));
+});
+
+test("ELV-006 a single-or-many element that is neither an object nor an array keeps its type fault", () => {
+  const result = validateElement("mapping-collection-mappings", "x");
+  assert.equal(result.valid, false);
+  assert.ok(result.failures.length > 0);
+  assert.ok(result.failures.every((entry) => entry.location === "$[0]"));
+});
