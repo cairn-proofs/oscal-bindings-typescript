@@ -49,8 +49,8 @@ export class OscalError extends Error {
 }
 
 /**
- * The input is not an OSCAL document or an OSCAL element: it is not text, not JSON, too deep, or not valid against the
- * schema.
+ * The input is not an OSCAL document or an OSCAL element: it is not text, not JSON, too deep, has a repeated key, has a
+ * lone surrogate escape, or is not valid against the schema.
  */
 export class ParseError extends OscalError {
   /**

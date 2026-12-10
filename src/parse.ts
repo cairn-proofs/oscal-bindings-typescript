@@ -1,6 +1,13 @@
 /**
  * The parse operations (design.md D1, D4 to D7). Each operation runs the stages of one internal pipeline. A stage ends
  * the operation at its first failure, so the binding does no more work on input that is known to be invalid.
+ *
+ * The JSON pipeline runs these stages in order:
+ * 1. Decode the input text.
+ * 2. Read the text with `JSON.parse`.
+ * 3. Stop a value over the nesting-depth limit.
+ * 4. Scan the text for a repeated key (PRS-020) and a lone surrogate escape (PRS-023).
+ * 5. Find the root key, check the schema, and check the constraints.
  */
 import fs from "node:fs";
 import { constraintEntries, constraintFailures } from "./constraints.ts";
@@ -16,6 +23,7 @@ import type {
   ProfileDocument,
   SystemSecurityPlanDocument,
 } from "./generated/oscal.ts";
+import { checkJsonText } from "./json-text.ts";
 import { decodeText } from "./text.ts";
 import {
   collectSelected,
@@ -29,20 +37,21 @@ import { yamlToJson } from "./yaml.ts";
 
 type Input = string | Uint8Array;
 
-/** Stage 1 and 2: the JSON value of the input. */
-function decodeJson(input: Input): unknown {
+/** Stages 1 and 2: the decoded text and its JSON value. */
+function decodeJson(input: Input): { text: string; value: unknown } {
   const text = decodeText(input);
   try {
-    return JSON.parse(text);
+    return { text, value: JSON.parse(text) };
   } catch (error) {
     throw new ParseError(`the input is not valid JSON: ${(error as Error).message}`);
   }
 }
 
-/** Stages 1 to 4. Returns the parsed value and its root key. */
+/** Stages 1 to 5. The scan of stage 4 reads the text before `JSON.parse` lost a repeated key. */
 function read(input: Input, expected?: string): { value: unknown; rootKey: string } {
-  const value = decodeJson(input);
+  const { text, value } = decodeJson(input);
   if (exceedsDepthLimit(value)) throw new ParseError(depthLimitMessage, [], { limit: "nesting-depth" });
+  checkJsonText(text);
   return { value, rootKey: rootKeyOf(value, expected) };
 }
 
@@ -62,7 +71,10 @@ function parseInput(input: Input, expected?: string): unknown {
   throw new ParseError(`the ${rootKey} document breaks ${failures.length} constraint(s)`, failures);
 }
 
-/** Reads an OSCAL document of any type from JSON text or UTF-8 bytes (PRS-001). Throws a `ParseError`. */
+/**
+ * Reads an OSCAL document of any type from JSON text or UTF-8 bytes (PRS-001). Throws a `ParseError`. A repeated object
+ * key (PRS-020) or a lone surrogate escape in a JSON string (PRS-023) is a parse error.
+ */
 export function parse(input: string | Uint8Array): OscalDocument {
   return parseInput(input) as OscalDocument;
 }
@@ -109,7 +121,10 @@ export function parseYamlFile(path: string): OscalDocument {
   return parseYaml(readBytes(path));
 }
 
-/** Whether the input is a valid OSCAL document. Never throws (ERR-002). */
+/**
+ * Whether the input is a valid OSCAL document. Never throws (ERR-002). A repeated object key (PRS-020) or a lone
+ * surrogate escape (PRS-023) gives false.
+ */
 export function isValid(input: string | Uint8Array): boolean {
   try {
     const { value, rootKey } = read(input);

@@ -1,8 +1,4 @@
 {
-  "parse/duplicate-key": "#79",
-  "parse/duplicate-key-escaped": "#79",
-  "parse/lone-high-surrogate": "#79",
-  "parse/lone-low-surrogate": "#79",
   "parse/unknown-field-top": "#81",
   "parse/unknown-field-nested": "#81",
   "parse/name-keyed-field": "#81",

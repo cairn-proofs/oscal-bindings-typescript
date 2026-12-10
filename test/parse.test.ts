@@ -18,7 +18,7 @@ import {
   parseProfile,
   parseSystemSecurityPlan,
 } from "../src/parse.ts";
-import { rootKeys } from "../src/validators.ts";
+import { depthLimitMessage, rootKeys } from "../src/validators.ts";
 import { type Case, loadCorpus, withoutExpectedFailures } from "./support/runner.ts";
 
 const paths = artifactPaths(await ensureSpecArtifact());
@@ -180,4 +180,73 @@ test("parseFile throws a NotFoundError for a path through a file", () => {
   const c = validCases[0];
   const file = path.join(paths.corpus, c.input, "x");
   assert.throws(() => parseFile(file), (e) => e instanceof NotFoundError && e.path === file && e.message.includes(file));
+});
+
+const duplicateAt = (offset: number) => `the JSON object has the same key two times, at character ${offset}`;
+const surrogateAt = (offset: number) => `the JSON string has a lone surrogate escape, at character ${offset}`;
+const deep = (levels: number) => `${"[".repeat(levels)}${"]".repeat(levels)}`;
+
+/** Asserts the shape of a scan error: no entries and no limit. */
+function assertScanError(action: () => unknown, message: string): void {
+  assert.throws(action, (error: unknown) => {
+    assert.ok(error instanceof ParseError);
+    assert.equal(error.category, "parse-error");
+    assert.deepEqual(error.failures, []);
+    assert.equal(error.limit, undefined);
+    assert.equal(error.message, message);
+    return true;
+  });
+}
+
+/** Runs one finding through each public form that reaches the scan. */
+function checkEveryForm(input: string, message: string): void {
+  const bytes = new TextEncoder().encode(input);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oscal-json-text-"));
+  try {
+    const file = path.join(dir, "input.json");
+    fs.writeFileSync(file, input);
+    assertScanError(() => parse(input), message);
+    assertScanError(() => parse(bytes), message);
+    assertScanError(() => parseFile(file), message);
+    assertScanError(() => parseCatalog(input), message);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(isValid(input), false);
+  assert.equal(isValid(bytes), false);
+}
+
+function assertDepthError(action: () => unknown): void {
+  assert.throws(action, (error: unknown) => {
+    assert.ok(error instanceof ParseError);
+    assert.equal(error.category, "parse-error");
+    assert.deepEqual(error.failures, []);
+    assert.equal(error.limit, "nesting-depth");
+    assert.equal(error.message, depthLimitMessage);
+    return true;
+  });
+}
+
+test("PRS-020 a repeated key is a parse error in text, bytes, a file, a typed parser, and isValid", () => {
+  checkEveryForm('{"catalog":{"x":1,"x":2}}', duplicateAt(18));
+});
+
+test("PRS-023 a lone surrogate escape is a parse error in text, bytes, a file, a typed parser, and isValid", () => {
+  checkEveryForm('{"catalog":{"x":"\\ud800"}}', surrogateAt(17));
+});
+
+test("300 levels with a repeated key give the depth limit when JSON.parse keeps the deep member", () => {
+  const input = `{"catalog":1,"catalog":${deep(300)}}`;
+  const value = JSON.parse(input) as { catalog: unknown };
+  assert.ok(Array.isArray(value.catalog), "the deep member must be the one that JSON.parse keeps");
+  assertDepthError(() => parse(input));
+  assert.equal(isValid(input), false);
+});
+
+test("300 levels with a dropped deep member and an earlier repeated key give the depth limit", () => {
+  const input = `{"catalog":1,"catalog":2,"x":${deep(300)},"x":3}`;
+  const value = JSON.parse(input) as { catalog: number; x: number };
+  assert.deepEqual(value, { catalog: 2, x: 3 }, "the deep member must be one that JSON.parse drops");
+  assertDepthError(() => parse(input));
+  assert.equal(isValid(input), false);
 });

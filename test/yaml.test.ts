@@ -334,3 +334,26 @@ test("YML-008.03 an optional field that the document lacks is absent from the ou
   assert.ok(!yaml.includes("remarks") && !yaml.includes("null"), yaml);
   assert.deepEqual(parseYaml(yaml), document);
 });
+
+test("PRS-023 a YAML double-quoted lone surrogate escape is a parse error with no limit", () => {
+  const input = catalog().replace("    title: t", '    title: "\\ud800"');
+  const error = parseError(() => parseYaml(input));
+  assert.equal(error.category, "parse-error");
+  assert.deepEqual(error.failures, []);
+  assert.equal(error.limit, undefined);
+  assert.match(error.message, /lone surrogate escape/);
+});
+
+test("PRS-023 a YAML double-quoted surrogate pair gives U+1F600", () => {
+  const input = catalog().replace("    title: t", '    title: "\\ud83d\\ude00"');
+  assert.equal(catalogOf(input).metadata.title, "\u{1f600}");
+});
+
+test("YML-003 a repeated YAML key still gives the message of the YAML reader", () => {
+  const input = catalog().replace("    title: t", "    title: t\n    title: u");
+  const error = parseError(() => parseYaml(input));
+  assert.equal(error.category, "parse-error");
+  assert.deepEqual(error.failures, []);
+  assert.equal(error.limit, undefined);
+  assert.match(error.message, /a mapping holds the same key two times/);
+});
