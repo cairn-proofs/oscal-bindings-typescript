@@ -94,8 +94,8 @@ test("a value that is not text or bytes gives the ParseError of the JSON parse",
 
 test("YML-010.01 a scalar that matches no grammar gives one entry for its location", () => {
   const error = parseError(() => parseYaml(componentDefinition("            - {start: 0x1BB, end: 0x1BC}")));
-  const base = "/component-definition/components/0/protocols/0/port-ranges/0";
-  assert.deepEqual(locationsOf(error), [`${base}/start`, `${base}/end`]);
+  const base = "$['component-definition']['components'][0]['protocols'][0]['port-ranges'][0]";
+  assert.deepEqual(locationsOf(error), [`${base}['start']`, `${base}['end']`]);
 });
 
 test("a number that fails its grammar and an unknown field in one document give an entry for each location", () => {
@@ -103,8 +103,8 @@ test("a number that fails its grammar and an unknown field in one document give 
     parseYaml(componentDefinition("            - {start: 0x1BB}", "    colour: blue")),
   );
   assert.deepEqual(locationsOf(error).sort(), [
-    "/component-definition/components/0/protocols/0/port-ranges/0/start",
-    "/component-definition/metadata/colour",
+    "$['component-definition']['components'][0]['protocols'][0]['port-ranges'][0]['start']",
+    "$['component-definition']['metadata']",
   ]);
 });
 
@@ -148,7 +148,7 @@ test("an alias key that resolves to a scalar reads as that key", () => {
 
 test("a key __proto__ is an own property, so the JSON pipeline rejects it as an unknown field", () => {
   const error = parseError(() => parseYaml(catalog().replace("    title: t\n", "    title: t\n    __proto__: x\n")));
-  assert.deepEqual(locationsOf(error), ["/catalog/metadata/__proto__"]);
+  assert.deepEqual(locationsOf(error), ["$['catalog']['metadata']"]);
   const twice = parseError(() => parseYaml(catalog().replace("    title: t\n", "    __proto__: x\n    __proto__: y\n    title: t\n")));
   assert.deepEqual(twice.failures, []);
 });

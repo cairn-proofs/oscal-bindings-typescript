@@ -112,7 +112,7 @@ test("PRS-015 parse, parseYaml and a typed parser give a ParseError whose entrie
       "oscal-metadata-prop-name-values",
     ]);
     for (const failure of error.failures) {
-      assert.ok(failure.location.startsWith("/catalog/metadata"), failure.location);
+      assert.ok(failure.location.startsWith("$['catalog']['metadata']"), failure.location);
       assert.ok(failure.messages.length === 1 && failure.messages[0].includes(failure.constraint!));
     }
   }
@@ -195,7 +195,50 @@ test("CNS-023 evaluateElement gives each item of a single-or-many list its own a
   };
   const manifest = new Manifest([entry]);
   const list = [{ x: "ok" }, { x: "bad" }];
-  assert.deepEqual(evaluateElement(manifest, true, list), [{ id: "test-x-matches-ok", location: "/1/x" }]);
+  assert.deepEqual(evaluateElement(manifest, true, list), [{ id: "test-x-matches-ok", path: [0, 1, "x"] }]);
   assert.deepEqual(evaluateElement(manifest, false, list), []);
-  assert.deepEqual(evaluateElement(manifest, true, { x: "bad" }), [{ id: "test-x-matches-ok", location: "/x" }]);
+  assert.deepEqual(evaluateElement(manifest, true, { x: "bad" }), [{ id: "test-x-matches-ok", path: [0, "x"] }]);
+});
+
+test("CNS-026 is-unique reports the later location when the query selects the later node first", () => {
+  const entry = {
+    id: "test-is-unique-order",
+    kind: "is-unique",
+    context: { document: ["$[0]"] },
+    target: ["$[0]['b','a']"],
+    "key-fields": [{ target: ["$[0]['id']"] }],
+  };
+  const manifest = new Manifest([entry]);
+  const failures = evaluateElement(manifest, false, { a: { id: "same" }, b: { id: "same" } });
+  assert.deepEqual(failures, [{ id: "test-is-unique-order", path: [0, "b"], key: "=same" }]);
+});
+
+test("CNS-026 an index compares indexes as numbers", () => {
+  const entry = {
+    id: "test-index-order",
+    kind: "index",
+    context: { document: ["$[0]"] },
+    target: ["$[0][*]"],
+    "key-fields": [{ target: ["$[0]['id']"] }],
+    "index-name": "test-index-order",
+  };
+  const value = Array.from({ length: 11 }, (_, i) => ({ id: i === 2 || i === 10 ? "same" : `id-${i}` }));
+  const manifest = new Manifest([entry]);
+  const failures = evaluateElement(manifest, false, value);
+  assert.deepEqual(failures, [{ id: "test-index-order", path: [0, 10], key: "=same" }]);
+});
+
+test("CNS-014.04 an index puts a node inside an earlier node before a later node", () => {
+  const entry = {
+    id: "test-index-nested-order",
+    kind: "index",
+    context: { document: ["$[0]"] },
+    target: ["$[0]['controls'][1]", "$[0]['controls'][0]['controls'][0]"],
+    "key-fields": [{ target: ["$[0]['id']"] }],
+    "index-name": "test-index-nested-order",
+  };
+  const value = { controls: [{ controls: [{ id: "same" }] }, { id: "same" }] };
+  const manifest = new Manifest([entry]);
+  const failures = evaluateElement(manifest, false, value);
+  assert.deepEqual(failures, [{ id: "test-index-nested-order", path: [0, "controls", 1], key: "=same" }]);
 });

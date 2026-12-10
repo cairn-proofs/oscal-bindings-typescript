@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { before, test } from "node:test";
+import { Ajv } from "ajv";
 import { type Json, type Manifest, resolvePointer } from "../scripts/manifest.ts";
 import { artifactPaths, ensureSpecArtifact } from "../scripts/spec-artifact.ts";
 import { loadCorpus, withoutExpectedFailures } from "./support/runner.ts";
@@ -177,11 +178,20 @@ async function parseFailures(document: unknown) {
 /** The entries of the collecting validator of the catalog branch, before branch selection. */
 const allEntries = (document: unknown) => validators.collect(validators.documentValidators("catalog").full, document);
 
+/** The entries of one corpus case, before and after nested-union branch selection. */
+function caseEntries(id: string): { all: ReturnType<Validators["collect"]>; selected: ReturnType<Validators["collectSelected"]> } {
+  const c = loadCorpus(paths.corpus).cases.find((candidate) => candidate.id === id);
+  assert.ok(c, `no corpus case ${id}`);
+  const value = JSON.parse(fs.readFileSync(path.join(paths.corpus, c.input), "utf8")) as Record<string, unknown>;
+  const full = validators.documentValidators(Object.keys(value)[0]).full;
+  return { all: validators.collect(full, value), selected: validators.collectSelected(full, value) };
+}
+
 test("PRS-014.01: a parameter that selects `select` gives only the failure of that branch", async () => {
   const failures = await parseFailures(catalogWith({ params: [selectParam()] }));
   assert.deepEqual(
     failures.map((f) => f.location),
-    ["/catalog/params/0/select/how-many"],
+    ["$['catalog']['params'][0]['select']['how-many']"],
   );
 });
 
@@ -192,7 +202,7 @@ test("a union inside a selected branch also gives only the failures of its selec
   const failures = await parseFailures(document);
   assert.deepEqual(
     failures.map((f) => f.location),
-    ["/catalog/groups/0/params/0/select/how-many"],
+    ["$['catalog']['groups'][0]['params'][0]['select']['how-many']"],
   );
 });
 
@@ -210,6 +220,144 @@ test("a parameter that holds the properties of both branches gives the failures 
   assert.deepEqual(failures, allEntries(document));
 });
 
+test("PRS-021.01 a schema fault has the location of its failing node", () => {
+  const { all } = caseEntries("parse/datetime-lowercase-zone");
+  assert.equal(all.length, 1);
+  assert.deepEqual(
+    all.map((f) => f.location),
+    ["$['catalog']['metadata']['last-modified']"],
+  );
+});
+
+test("PRS-021.02 an undefined member has the location of its object and a message that names the member", () => {
+  const { all } = caseEntries("parse/unknown-field-top");
+  assert.deepEqual(all, [
+    {
+      location: "$['catalog']",
+      messages: ['must NOT have the additional property "unknown-field"'],
+    },
+  ]);
+});
+
+test("PRS-021.03 an absent required member has the location of its object", () => {
+  const { all } = caseEntries("parse/missing-required-field");
+  assert.deepEqual(all, [
+    {
+      location: "$['catalog']['metadata']",
+      messages: ["must have required property 'title'"],
+    },
+  ]);
+});
+
+test("PRS-021.04 a value that fails two keywords gives one entry with two messages", () => {
+  const { all } = caseEntries("parse/datetime-without-timezone");
+  assert.equal(all.length, 1);
+  assert.deepEqual(
+    all.map((f) => f.location),
+    ["$['catalog']['metadata']['last-modified']"],
+  );
+  assert.equal(all[0].messages.length, 2);
+});
+
+test("PRS-022.01 two absent members of one object give two entries with one location", () => {
+  const { all } = caseEntries("parse/two-failures");
+  assert.deepEqual(
+    all.map((f) => f.location),
+    ["$['catalog']['metadata']", "$['catalog']['metadata']"],
+  );
+  assert.deepEqual(all.map((f) => f.messages[0]).sort(), [
+    "must have required property 'title'",
+    "must have required property 'version'",
+  ]);
+});
+
+test("PRS-013.01 the root branch of the schema gives one fault of the rlink", () => {
+  const { selected } = caseEntries("parse/name-keyed-field");
+  assert.deepEqual(selected, [
+    {
+      location: "$['catalog']['back-matter']['resources'][0]['rlinks'][0]",
+      messages: ['must NOT have the additional property "media_type"'],
+    },
+  ]);
+});
+
+test("PRS-014.01 collectSelected gives only the fault of the selected nested-union branch", () => {
+  const { selected } = caseEntries("parse/closed-enum-out-of-set");
+  assert.deepEqual(selected, [
+    {
+      location: "$['catalog']['params'][0]['select']['how-many']",
+      messages: ["must be equal to one of the allowed values"],
+    },
+  ]);
+});
+
+test("a member named 0 is a name, and an array item 0 is an index (edge case 1)", () => {
+  const ajv = new Ajv({ allErrors: true });
+  const object = ajv.compile({ type: "object", additionalProperties: { type: "number" } });
+  assert.deepEqual(validators.collect(object, { "0": "x" }), [
+    { location: "$['0']", messages: ["must be number"] },
+  ]);
+  const array = ajv.compile({ type: "array", items: { type: "number" } });
+  assert.deepEqual(validators.collect(array, ["x"]), [{ location: "$[0]", messages: ["must be number"] }]);
+});
+
+test("a member name with ~, / and a quote keeps its segments (edge case 2)", () => {
+  const ajv = new Ajv({ allErrors: true });
+  const validate = ajv.compile({ type: "object", additionalProperties: { type: "number" } });
+  const name = "a~/'b";
+  assert.deepEqual(validators.collect(validate, { [name]: "x" }), [
+    { location: "$['a~/\\'b']", messages: ["must be number"] },
+  ]);
+});
+
+test("an empty member name gives an empty name segment (edge case 4)", () => {
+  const ajv = new Ajv({ allErrors: true });
+  const validate = ajv.compile({ type: "object", additionalProperties: { type: "number" } });
+  assert.deepEqual(validators.collect(validate, { "": "x" }), [
+    { location: "$['']", messages: ["must be number"] },
+  ]);
+});
+
+test("one absent member required by two anyOf branches gives one entry (edge case 5)", () => {
+  const ajv = new Ajv({ allErrors: true });
+  const validate = ajv.compile({
+    type: "object",
+    properties: { kind: { type: "string" } },
+    anyOf: [
+      { properties: { kind: { const: "a" } }, required: ["name"] },
+      { properties: { kind: { const: "b" } }, required: ["name"] },
+    ],
+  });
+  const entries = validators.collect(validate, { kind: "a" });
+  const required = entries.filter((entry) => entry.messages.includes("must have required property 'name'"));
+  assert.equal(required.length, 1);
+  assert.deepEqual(required[0].messages, [
+    "must have required property 'name'",
+    "must have required property 'name'",
+  ]);
+});
+
+test("an absent member and an undefined member of one object give two entries with one location (edge case 6)", () => {
+  const entries = allEntries(
+    catalogWith({
+      metadata: {
+        "last-modified": metadata["last-modified"],
+        version: metadata.version,
+        "oscal-version": metadata["oscal-version"],
+        colour: "blue",
+      },
+    }),
+  );
+  assert.deepEqual(
+    entries.map((f) => f.location),
+    ["$['catalog']['metadata']", "$['catalog']['metadata']"],
+  );
+  assert.deepEqual(
+    entries.flatMap((f) => f.messages).sort(),
+    ['must NOT have the additional property "colour"', "must have required property 'title'"],
+  );
+});
+
 test("a catalog group that holds only a title parses", async () => {
   const { parse } = (await import("../src/parse.ts")) as Parse;
   assert.doesNotThrow(() => parse(JSON.stringify(catalogWith({ groups: [{ title: "G" }] }))));
@@ -218,16 +366,19 @@ test("a catalog group that holds only a title parses", async () => {
 test("a group that selects no branch reports the selected branch of a union inside it one time", async () => {
   const failures = await parseFailures(catalogWith({ groups: [{ title: "G", params: [selectParam()] }] }));
   assert.equal(failures.length, 2);
-  const param = failures.find((f) => f.location === "/catalog/groups/0/params/0/select/how-many");
+  const param = failures.find((f) => f.location === "$['catalog']['groups'][0]['params'][0]['select']['how-many']");
   assert.equal(param?.messages.length, 1);
-  assert.ok(failures.some((f) => f.location === "/catalog/groups/0"));
+  assert.ok(failures.some((f) => f.location === "$['catalog']['groups'][0]"));
 });
 
-test("validateElement gives the failures of each branch of a parameter", async () => {
+test("validateElement selects the nested-union branch of a parameter (ELV-006)", async () => {
   const { validateElement } = (await import("../src/validate-element.ts")) as ValidateElement;
   const result = validateElement("parameter", selectParam());
   assert.equal(result.valid, false);
-  assert.equal(result.failures.length, 3);
+  assert.deepEqual(
+    result.failures.map((f) => f.location),
+    ["$[0]['select']['how-many']"],
+  );
 });
 
 test("after a failed parse, the validators of the document branch hold no errors", async () => {
@@ -288,7 +439,7 @@ test("PRS-016: the format keyword has no effect, so the pattern and the grammar 
 
 test("PRS-018: an email address with a control character fails with the message of the grammar", async () => {
   const failures = await parseFailures(catalogWithParty({ "email-addresses": ["a\u0007@b"] }));
-  const entry = failures.find((f) => f.location === "/catalog/metadata/parties/0/email-addresses/0");
+  const entry = failures.find((f) => f.location === "$['catalog']['metadata']['parties'][0]['email-addresses'][0]");
   assert.ok(entry);
   // The party is a union site with no distinguishing property, so the entry holds the message once for each branch.
   assert.ok(entry.messages.length > 0);
@@ -299,7 +450,7 @@ test("PRS-017: a bad URI reference gives one failure that names the grammar", as
   const failures = await parseFailures(catalogWith({ metadata: { ...metadata, links: [{ href: "a b" }] } }));
   assert.deepEqual(failures, [
     {
-      location: "/catalog/metadata/links/0/href",
+      location: "$['catalog']['metadata']['links'][0]['href']",
       messages: ["must match the grammar of the RFC 3986 production URI-reference"],
     },
   ]);
@@ -313,6 +464,6 @@ test("PRS-019: a value must meet the pattern of the schema as well as the gramma
   const failures = await parseFailures(withDate("2024-01-02t03:04:05Z"));
   assert.deepEqual(
     failures.map((f) => f.location),
-    ["/catalog/metadata/last-modified"],
+    ["$['catalog']['metadata']['last-modified']"],
   );
 });

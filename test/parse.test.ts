@@ -100,13 +100,13 @@ test("ERR-010.02 a document that fails schema validation is a parse error whose 
   );
 });
 
-test("an input with two root keys is a parse error with one entry at the root pointer", () => {
+test("an input with two root keys is a parse error with one entry at the root (PRS-021)", () => {
   const c = validCases.find((x) => x["document-type"] === "catalog") as Case;
   const catalog = JSON.parse(read(c).toString("utf8")) as Record<string, unknown>;
   const input = JSON.stringify({ ...catalog, profile: {} });
   assert.throws(
     () => parse(input),
-    (e) => e instanceof ParseError && e.failures.length === 1 && e.failures[0].location === "" && /catalog, profile/.test(e.message),
+    (e) => e instanceof ParseError && e.failures.length === 1 && e.failures[0].location === "$" && /catalog, profile/.test(e.message),
   );
   assert.equal(isValid(input), false);
 });

@@ -12,15 +12,40 @@ test("supportedElementTypes returns a sorted list of kebab-case names that holds
   assert.equal(supportedElementTypes(), names);
 });
 
-test("an invalid element gives one entry for each failing location, from the root of the element (ELV-001)", () => {
+test("an invalid element gives one entry for each fault of its object (ELV-001, ELV-006)", () => {
   const result = validateElement("observation", {});
   assert.equal(result.valid, false);
-  const locations = result.failures.map((entry) => entry.location);
   assert.ok(result.failures.length >= 2);
-  assert.equal(new Set(locations).size, locations.length);
-  for (const location of locations) assert.match(location, /^\/[^/]+/);
-  assert.ok(locations.includes("/uuid"));
-  assert.ok(locations.includes("/description"));
+  for (const failure of result.failures) assert.equal(failure.location, "$[0]");
+  assert.ok(result.failures.some((f) => f.messages.includes("must have required property 'uuid'")));
+  assert.ok(result.failures.some((f) => f.messages.includes("must have required property 'description'")));
+});
+
+test("ELV-006.01 a parameter-selection failure has the location of its failing node", () => {
+  const result = validateElement("parameter-selection", { "how-many": "seven" });
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.failures.map((f) => f.location), ["$[0]['how-many']"]);
+});
+
+test("ELV-006.02 an absent required member has the location of the observation", () => {
+  const value = { uuid: "8807eb6e-0c05-43bc-8438-799739615e34", description: "d", methods: ["TEST"] };
+  const result = validateElement("observation", value);
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.failures, [
+    { location: "$[0]", messages: ["must have required property 'collected'"] },
+  ]);
+});
+
+test("ELV-006.03 an empty resource list has the location of the list", () => {
+  const result = validateElement("back-matter", { resources: [] });
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.failures.map((f) => f.location), ["$[0]['resources']"]);
+});
+
+test("ELV-006.04 validateElement selects the nested-union branch of a parameter", () => {
+  const result = validateElement("parameter", { id: "param-1", select: { "how-many": "seven" } });
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.failures.map((f) => f.location), ["$[0]['select']['how-many']"]);
 });
 
 test("an unknown element type throws an UnknownElementTypeError that names the type (ELV-003, ERR-008)", () => {
@@ -63,13 +88,48 @@ test("ERR-011.02 the limit-exceeded error is not a parse error", () => {
   );
 });
 
-test("ELV-005.01 a hash with 63 hexadecimal digits for SHA-256 gives one entry with the constraint and its location", () => {
+test("ELV-005.01 and ELV-005.03 a hash with 63 hexadecimal digits for SHA-256 gives one entry with the constraint and its location", () => {
   const result = validateElement("hash", { algorithm: "SHA-256", value: "a".repeat(63) });
   assert.equal(result.valid, false);
   assert.equal(result.failures.length, 1);
   assert.equal(result.failures[0]?.constraint, "oscal-check-hash-length-SHA2-3-256");
-  assert.equal(result.failures[0]?.location, "/value");
+  assert.equal(result.failures[0]?.location, "$[0]['value']");
   assert.deepEqual(validateElement("hash", { algorithm: "SHA-256", value: "a".repeat(64) }), { valid: true, failures: [] });
+});
+
+test("ELV-005.04 a single-or-many element gives the location in the array of the item", () => {
+  const resource = { type: "catalog", href: "https://example.com/source-catalog.json" };
+  const target = { type: "catalog", href: "https://example.com/target-catalog.json" };
+  const map = (uuid: string) => ({
+    uuid,
+    relationship: "equivalent-to",
+    sources: [{ type: "control", "id-ref": "ac-1" }],
+    targets: [{ type: "control", "id-ref": "pr.aa-01" }],
+  });
+  const value = [
+    {
+      uuid: "55555555-5555-4555-8555-555555555555",
+      "source-resource": resource,
+      "target-resource": target,
+      maps: [map("77777777-7777-4777-8777-777777777777")],
+    },
+    {
+      uuid: "66666666-6666-4666-8666-666666666666",
+      "source-resource": resource,
+      "target-resource": target,
+      maps: [map("88888888-8888-4888-8888-888888888888")],
+      props: [{ name: "bogus", value: "x" }],
+    },
+  ];
+  const result = validateElement("mapping-collection-mappings", value);
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.failures, [
+    {
+      location: "$[0][1]['props'][0]['name']",
+      messages: ["the constraint oscal-metadata-prop-name-values fails"],
+      constraint: "oscal-metadata-prop-name-values",
+    },
+  ]);
 });
 
 test("ELV-005.02 a responsible-party with a party that it does not hold is valid (CNS-018.01)", () => {
