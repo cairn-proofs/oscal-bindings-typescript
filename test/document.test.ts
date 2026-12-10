@@ -47,7 +47,7 @@ test("metadata, oscalVersion, and uuid return the values of the body for each va
   }
 });
 
-test("the constructor throws a TypeError and wraps nothing for a value that is not a document wrapper (FAC-001.02)", () => {
+test("the constructor throws a TypeError and wraps nothing for a value that is not a document wrapper", () => {
   const catalog = { catalog: { uuid: "u", metadata: {} } };
   const values: unknown[] = [
     null,

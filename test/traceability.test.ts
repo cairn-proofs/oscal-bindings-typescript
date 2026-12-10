@@ -15,7 +15,13 @@ test("the traceability record is valid, resolves in the requirement index, and n
   assert.deepEqual(checkRecord(record, schema, ids), []);
 });
 
-const record = (...operations: object[]) => ({ format: 1, operations });
+const record = (...operations: object[]) => ({
+  format: 2,
+  pin: { archive: "vendor/archive.tar.gz", sha256: "0".repeat(64) },
+  operations,
+  requirements: { "PRS-001": "implemented" },
+  badge: "0.11.0+oscal.1.2.3 | 1% implemented",
+});
 
 test("a good record has no problem", () => {
   assert.deepEqual(checkRecord(record({ name: "parse", requirements: ["PRS-001"] }, { name: "x", "binding-local": "ABC-001" }), schema, ids), []);

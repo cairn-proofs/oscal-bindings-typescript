@@ -10,7 +10,9 @@
 /.npmrc            @dfkunstler
 /mise.lock         @dfkunstler
 /mise.toml         @dfkunstler
-/spec-pin.json     @dfkunstler
+/vendor/           @dfkunstler
+/.githooks/        @dfkunstler
+/openspec/traceability.json @dfkunstler
 /test/consumer/    @dfkunstler
 
 # These files hold the behavior that docs/security.md ("Security notes for consumers") describes, and the tests that

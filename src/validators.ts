@@ -330,7 +330,7 @@ function ownerOf(location: string, selections: ReadonlyMap<string, unknown>): st
 
 /**
  * The errors of a value, with only the errors of the selected branch for an object that selects a nested-union branch
- * (PRS-014). An object selects a branch when it holds the distinguishing property of exactly one variant (NAM-020).
+ * (PRS-014). An object selects a branch when it holds the distinguishing property of exactly one variant.
  */
 function selectedErrors(full: ValidateFunction, value: unknown): ErrorObject[] {
   const errors = errorsOf(full, value);

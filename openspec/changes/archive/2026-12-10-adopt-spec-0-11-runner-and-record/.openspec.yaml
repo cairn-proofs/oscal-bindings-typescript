@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-10
+# The contract is in the oscal-bindings-specs store. This change makes the test runner and the record of this binding
+# follow release 0.11.0 of that contract, and adds no requirement of its own.
+skip_specs: true

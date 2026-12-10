@@ -19263,6 +19263,14 @@
       "level": "ERROR",
       "module": "oscal-ssp",
       "partial": true,
+      "remote": {
+        "link": [
+          "$[0]['system-implementation']['leveraged-authorizations'][*]['links'][?@['rel'] == 'system-security-plan']"
+        ],
+        "target": [
+          "$[0]['control-implementation']['implemented-requirements'][*]..['by-components'][*]"
+        ]
+      },
       "reportable": true,
       "target": [
         "$[0]['control-implementation']['implemented-requirements'][*]..['by-components'][*]"
