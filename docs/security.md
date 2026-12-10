@@ -37,10 +37,10 @@ less than 1 ms. [PERFORMANCE.md](../PERFORMANCE.md) has the numbers.
 **Risk.** An error can contain text that an attacker chose. A `ParseError` carries keys and values of the input document
 in `failures[].messages`. Its `failures[].location` holds only schema names and indexes. A `BuilderError` carries the
 same text of the input of a builder in `failures[].messages`. The `message` of a `ParseError` for a YAML syntax error
-holds lines of the input. An attacker can put long strings, control characters, or markup there. These can fill your logs or add
-fake log lines. If you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in `ReadError.cause`
-(for example `EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their permissions, and their
-absolute paths.
+holds lines of the input. An attacker can put long strings, control characters, or markup there. These can fill your
+logs or add fake log lines. If you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in
+`ReadError.cause` (for example `EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their
+permissions, and their absolute paths.
 
 **What you lose.** Your logs can contain false entries. An attacker can learn the layout of your file system.
 
