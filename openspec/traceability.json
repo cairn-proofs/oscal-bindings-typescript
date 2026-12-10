@@ -364,6 +364,24 @@
       ]
     },
     {
+      "name": "ReferenceResolutionError",
+      "requirements": [
+        "ERR-009"
+      ]
+    },
+    {
+      "name": "IntegrityError",
+      "requirements": [
+        "ERR-009"
+      ]
+    },
+    {
+      "name": "ResolutionError",
+      "requirements": [
+        "ERR-009"
+      ]
+    },
+    {
       "name": "ErrorCategory",
       "requirements": [
         "ERR-009"
@@ -451,7 +469,7 @@
     "ELV-004": "implemented",
     "ELV-005": "not-implemented",
     "ELV-006": "not-implemented",
-    "ERR-001": "not-implemented",
+    "ERR-001": "implemented",
     "ERR-002": "implemented",
     "ERR-003": "implemented",
     "ERR-004": "not-implemented",

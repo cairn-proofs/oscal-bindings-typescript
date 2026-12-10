@@ -12,7 +12,10 @@ export type ErrorCategory =
   | "access-error"
   | "unknown-element-type"
   | "limit-exceeded"
-  | "builder-error";
+  | "builder-error"
+  | "reference-error"
+  | "integrity-error"
+  | "resolution-error";
 
 /** The documented limits of the binding (ERR-010). */
 export type Limit = "nesting-depth" | "alias-expansion";
@@ -136,5 +139,23 @@ export class AccessError extends OscalError {
   constructor(documentType: string, message: string) {
     super("access-error", message);
     this.documentType = documentType;
+  }
+}
+/** A reference does not resolve to its target (ERR-014). The name avoids the JavaScript global `ReferenceError`. */
+export class ReferenceResolutionError extends OscalError {
+  constructor(message: string) {
+    super("reference-error", message);
+  }
+}
+/** A document fails an integrity check (ERR-015). */
+export class IntegrityError extends OscalError {
+  constructor(message: string) {
+    super("integrity-error", message);
+  }
+}
+/** A profile resolution fails (ERR-016). */
+export class ResolutionError extends OscalError {
+  constructor(message: string) {
+    super("resolution-error", message);
   }
 }

@@ -17,6 +17,9 @@ export {
   ReadError,
   UnknownElementTypeError,
   AccessError,
+  ReferenceResolutionError,
+  IntegrityError,
+  ResolutionError,
 } from "../errors.ts";
 export type { ErrorCategory, Limit, FailureEntry } from "../errors.ts";
 export {
