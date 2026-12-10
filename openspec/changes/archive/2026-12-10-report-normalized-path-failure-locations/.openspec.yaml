@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-10
+# The contract is in the oscal-bindings-specs store. This change implements PRS-015, PRS-021, PRS-022, ELV-005, ELV-006,
+# CNS-023, CNS-024 and CNS-026, and adds no requirement of its own.
+skip_specs: true

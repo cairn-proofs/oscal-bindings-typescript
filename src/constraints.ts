@@ -10,6 +10,7 @@
 import type { FailureEntry } from "./errors.ts";
 import constraintManifest from "./generated/constraints.json" with { type: "json" };
 import { elementTypes } from "./generated/element-types.ts";
+import { compareLocations, normalizedPath, type Segment } from "./location.ts";
 
 type Json = unknown;
 interface Rec {
@@ -23,7 +24,7 @@ interface F {
   k: string | number | null;
   pre: number;
   end: number;
-  path?: string;
+  path?: Segment[];
   rec?: Rec;
   kids?: Map<string | number, Rec>;
 }
@@ -437,11 +438,10 @@ export class Doc {
   }
 }
 
-const token = (k: string | number) => String(k).replace(/~/g, "~0").replace(/\//g, "~1");
-/** The JSON Pointer of a node, from the root of the document. */
-export function pointerOf(f: F): string {
+/** The segments of the location of a node, from the root of the document (CNS-026). */
+export function pathOf(f: F): Segment[] {
   if (f.path !== undefined) return f.path;
-  const p = f.up === null ? "" : `${pointerOf(f.up)}/${token(f.k!)}`;
+  const p = f.up === null ? [] : [...pathOf(f.up), f.k!];
   f.path = p;
   return p;
 }
@@ -497,10 +497,10 @@ interface CEntry {
   test?: Compiled;
   re?: RegExp;
 }
-/** One constraint failure: the `id` of the entry, the JSON Pointer of the failing node, and for a key, the key. */
+/** One constraint failure: the `id` of the entry, the path of the failing node, and for a key, the key (CNS-024). */
 export interface ConstraintFailure {
   readonly id: string;
-  readonly location: string;
+  readonly path: readonly Segment[];
   readonly key?: string;
 }
 
@@ -580,15 +580,15 @@ export class Manifest {
     const entries = this.entries;
     const failures: ConstraintFailure[] = [];
     const reported = new Set<string>();
-    const add = (i: number, location: string, key?: string) => {
-      const dedupeKey = JSON.stringify([i, location, key ?? null]);
+    const add = (i: number, path: readonly Segment[], key?: string) => {
+      const dedupeKey = JSON.stringify([i, path, key ?? null]);
       if (reported.has(dedupeKey)) return;
       reported.add(dedupeKey);
       const id = entries[i].e.id;
       // An entry that can fail has an id. A missing id is a defect of the manifest and not of the input.
       if (typeof id !== "string")
-        throw new Error(`the constraint manifest has an entry with no id that failed at ${location}`);
-      failures.push(key === undefined ? { id, location } : { id, location, key });
+        throw new Error(`the constraint manifest has an entry with no id that failed at ${normalizedPath(path)}`);
+      failures.push(key === undefined ? { id, path } : { id, path, key });
     };
     const ctxCache = new Map<Compiled, F[]>();
     const runDoc = (q: Compiled) => {
@@ -738,22 +738,36 @@ export class Manifest {
               }
               break;
             case "matches":
-              for (const t of targets) if (!(typeof t.v === "string" && ce.re!.test(t.v))) add(i, pointerOf(t));
+              for (const t of targets) if (!(typeof t.v === "string" && ce.re!.test(t.v))) add(i, pathOf(t));
               break;
             case "has-cardinality":
               if (
                 (e["min-occurs"] !== undefined && targets.length < e["min-occurs"]) ||
                 (e["max-occurs"] !== undefined && targets.length > e["max-occurs"])
               )
-                add(i, pointerOf(ctx));
+                add(i, pathOf(ctx));
               break;
             case "is-unique": {
               const seen = new Set<string>();
+              let repeated: Set<string> | undefined;
               for (const t of targets)
                 for (const key of keysOf(ce, t)) {
-                  if (seen.has(key)) add(i, pointerOf(t), key);
+                  if (seen.has(key)) (repeated ??= new Set()).add(key);
                   else seen.add(key);
                 }
+              if (repeated === undefined) break;
+              const byKey = new Map<string, F[]>();
+              for (const t of targets)
+                for (const key of keysOf(ce, t)) {
+                  if (!repeated.has(key)) continue;
+                  const nodes = byKey.get(key);
+                  if (nodes) nodes.push(t);
+                  else byKey.set(key, [t]);
+                }
+              for (const [key, nodes] of byKey) {
+                nodes.sort((a, b) => compareLocations(pathOf(a), pathOf(b)));
+                for (let j = 1; j < nodes.length; j++) add(i, pathOf(nodes[j]), key);
+              }
               break;
             }
             case "index": {
@@ -777,22 +791,24 @@ export class Manifest {
             case "index-has-key": {
               if (e.partial) break;
               const index = indexes.get(e["index-name"]!);
-              for (const t of targets) for (const key of keysOf(ce, t)) if (!index?.has(key)) add(i, pointerOf(t), key);
+              for (const t of targets) for (const key of keysOf(ce, t)) if (!index?.has(key)) add(i, pathOf(t), key);
               break;
             }
             case "expect":
-              for (const t of targets) if (doc.runOn(ce.test!, t).length === 0) add(i, pointerOf(t));
+              for (const t of targets) if (doc.runOn(ce.test!, t).length === 0) add(i, pathOf(t));
               break;
           }
         }
       }
     }
     for (const index of indexes.values())
-      for (const [key, members] of index)
-        for (let j = 1; j < members.length; j++) add(members[j].entry, pointerOf(members[j].t), key);
+      for (const [key, members] of index) {
+        if (members.length > 1) members.sort((a, b) => compareLocations(pathOf(a.t), pathOf(b.t)));
+        for (let j = 1; j < members.length; j++) add(members[j].entry, pathOf(members[j].t), key);
+      }
     for (const { t, value, entries: set } of recs) {
       if (set.some((i) => entries[i].e.values!.includes(String(value)))) continue;
-      for (const i of set) if (!entries[i].e["allow-other"]) add(i, pointerOf(t));
+      for (const i of set) if (!entries[i].e["allow-other"]) add(i, pathOf(t));
     }
     return failures;
   }
@@ -813,8 +829,8 @@ export function constraintFailures(value: unknown): ConstraintFailure[] {
 
 /** The `FailureEntry` of each constraint failure, with the `constraint` field and one entry for each failure (ELV-005). */
 export function constraintEntries(failures: readonly ConstraintFailure[]): FailureEntry[] {
-  return failures.map(({ id, location }) => ({
-    location,
+  return failures.map(({ id, path }) => ({
+    location: normalizedPath(path),
     messages: [`the constraint ${id} fails`],
     constraint: id,
   }));
@@ -843,23 +859,18 @@ function elementManifest(elementType: string): Manifest {
 
 const singleOrManyTypes = new Set(elementTypes.filter((row) => row.singleOrMany).map((row) => row.elementType));
 
-/** The location of a failure in an array that holds only the element, as a pointer from the element (design D2). */
-const withoutWrapper = (location: string): string => location.slice(2);
-
 /**
- * Evaluates a manifest of element queries on an element. The queries run on an array that holds only the element. A
- * single-or-many value that is a list gives each item its own array (CNS-023, design D3). The location of a failure
- * of item `i` starts with `/i`.
+ * Evaluates a manifest of element queries on an element (CNS-024). The queries run on an array that holds only the
+ * element, so each failure path starts with 0. A single-or-many value that is a list gives each item its own array
+ * (CNS-023). The path of a failure of item `i` starts with `[0, i]`.
  */
 export function evaluateElement(manifest: Manifest, singleOrMany: boolean, value: unknown): ConstraintFailure[] {
   if (singleOrMany && Array.isArray(value)) {
     return value.flatMap((item, i) =>
-      manifest
-        .evaluate([item])
-        .map((f) => ({ ...f, location: `/${i}${withoutWrapper(f.location)}` })),
+      manifest.evaluate([item]).map((f) => ({ ...f, path: [0, i, ...f.path.slice(1)] })),
     );
   }
-  return manifest.evaluate([value]).map((f) => ({ ...f, location: withoutWrapper(f.location) }));
+  return manifest.evaluate([value]);
 }
 
 /** The constraint failures of an element of a type that conforms to the schema (CNS-018, ELV-005). */

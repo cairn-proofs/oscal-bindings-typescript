@@ -10,6 +10,7 @@ import { datatypeGrammarMessages, datatypeGrammars } from "./datatypes.ts";
 import { type ElementType, elementTypes, type UnionSite, unionSites } from "./generated/element-types.ts";
 import importedSchema from "./generated/oscal-complete-schema.json" with { type: "json" };
 import { DocumentTypeMismatchError, type FailureEntry, ParseError } from "./errors.ts";
+import { normalizedPath, type Segment } from "./location.ts";
 
 export { type ElementType, elementTypes };
 
@@ -209,7 +210,7 @@ export function rootKeyOf(value: unknown, expected?: string): string {
   if (found.length === 0) throw new ParseError("the input names no OSCAL document type");
   if (found.length > 1) {
     const message = `the input names more than one document type: ${found.join(", ")}`;
-    throw new ParseError(message, [{ location: "", messages: [message] }]);
+    throw new ParseError(message, [{ location: "$", messages: [message] }]);
   }
   if (expected !== undefined && found[0] !== expected) throw new DocumentTypeMismatchError(expected, found[0]);
   return found[0];
@@ -273,25 +274,60 @@ function errorsOf(validate: ValidateFunction, value: unknown): ErrorObject[] {
   return errors;
 }
 
-const escapeSegment = (segment: string) => segment.replaceAll("~", "~0").replaceAll("/", "~1");
-
-/** One entry for each failing location (design D6). This function is the only owner of the location rules. */
-function toEntries(errors: readonly ErrorObject[]): FailureEntry[] {
-  const byLocation = new Map<string, string[]>();
-  for (const error of errors) {
-    let location = error.instancePath;
-    if (error.keyword === "required") location += `/${escapeSegment(error.params.missingProperty)}`;
-    if (error.keyword === "additionalProperties") location += `/${escapeSegment(error.params.additionalProperty)}`;
-    const messages = byLocation.get(location);
-    if (messages === undefined) byLocation.set(location, [error.message ?? error.keyword]);
-    else messages.push(error.message ?? error.keyword);
+/**
+ * The path of the node at an Ajv JSON Pointer, as the prefix followed by the segments of the pointer. The pointer
+ * tokens are decoded before the walk. A token past a primitive becomes a name.
+ */
+function pathAlong(root: unknown, pointer: string, prefix: readonly Segment[]): Segment[] {
+  const path = [...prefix];
+  if (pointer === "") return path;
+  let node = root;
+  for (const rawToken of pointer.split("/").slice(1)) {
+    const token = rawToken.includes("~") ? rawToken.replaceAll("~1", "/").replaceAll("~0", "~") : rawToken;
+    if (Array.isArray(node)) {
+      const index = Number(token);
+      path.push(index);
+      node = node[index];
+    } else {
+      path.push(token);
+      node =
+        node !== null && typeof node === "object" && Object.hasOwn(node, token)
+          ? (node as Record<string, unknown>)[token]
+          : undefined;
+    }
   }
-  return [...byLocation].map(([location, messages]) => ({ location, messages }));
+  return path;
 }
 
-/** One entry for each failing location of each error of the collecting validate function. */
+/**
+ * One entry for each fault of the schema (PRS-021, PRS-022). A required member that is absent, and a member that is
+ * not defined, are faults of the object that holds them. Each other fault is a fault of the node at `instancePath`.
+ * This function is the only owner of the location rules.
+ */
+function toEntries(errors: readonly ErrorObject[], root: unknown, prefix: readonly Segment[]): FailureEntry[] {
+  const faults = new Map<string, { path: Segment[]; messages: string[] }>();
+  for (const error of errors) {
+    const instancePath = error.instancePath;
+    let fault = instancePath;
+    let message = error.message ?? error.keyword;
+    if (error.keyword === "required") {
+      fault = `${instancePath}\u0000r\u0000${String(error.params.missingProperty)}`;
+    } else if (error.keyword === "additionalProperties") {
+      const member = String(error.params.additionalProperty);
+      fault = `${instancePath}\u0000a\u0000${member}`;
+      message = `must NOT have the additional property ${JSON.stringify(member)}`;
+    }
+    const existing = faults.get(fault);
+    if (existing === undefined) {
+      faults.set(fault, { path: pathAlong(root, instancePath, prefix), messages: [message] });
+    } else existing.messages.push(message);
+  }
+  return [...faults.values()].map(({ path, messages }) => ({ location: normalizedPath(path), messages }));
+}
+
+/** One entry for each fault of the schema in the errors of the collecting validate function (PRS-021, PRS-022). */
 export function collect(full: ValidateFunction, value: unknown): FailureEntry[] {
-  return toEntries(errorsOf(full, value));
+  return toEntries(errorsOf(full, value), value, []);
 }
 
 /** A location of a value, and the types that the `type` errors of the location name (design D4 of the YAML change). */
@@ -361,7 +397,24 @@ function selectedErrors(full: ValidateFunction, value: unknown): ErrorObject[] {
   return result;
 }
 
-/** One entry for each failing location of a parse error, with the failures of the selected branches only (PRS-014). */
-export function collectSelected(full: ValidateFunction, value: unknown): FailureEntry[] {
-  return toEntries(selectedErrors(full, value));
+/**
+ * One entry for each fault of the schema (PRS-021, PRS-022), with the failures of the selected branches only
+ * (PRS-014). The prefix sets the location of an element in its single-item array (ELV-006). An element of a
+ * single-or-many type is one item or a list of items (CNS-023). The JSON type of an array or an object selects its
+ * branch, so the `type` errors and the `anyOf` error of the root belong to the branch that the value does not take, and
+ * are no fault of the value.
+ */
+export function collectSelected(
+  full: ValidateFunction,
+  value: unknown,
+  prefix: readonly Segment[] = [],
+  singleOrMany = false,
+): FailureEntry[] {
+  let errors = selectedErrors(full, value);
+  if (singleOrMany && value !== null && typeof value === "object") {
+    errors = errors.filter(
+      (error) => error.instancePath !== "" || (error.keyword !== "type" && error.keyword !== "anyOf"),
+    );
+  }
+  return toEntries(errors, value, prefix);
 }

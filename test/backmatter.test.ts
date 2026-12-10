@@ -20,7 +20,7 @@ test("BMB-001.03 buildHash rejects an algorithm that is not a valid string and a
     () => buildHash(sha256, " SHA-256"),
     (error: unknown) => {
       assert.ok(error instanceof BuilderError);
-      assert.ok(error.failures.some((failure) => failure.location === "/algorithm"));
+      assert.ok(error.failures.some((failure) => failure.location === "$[0]['algorithm']"));
       return true;
     },
   );

@@ -70,8 +70,8 @@ try {
     for (const failure of error.failures) console.log(failure.location, failure.messages);
   }
 }
-// /catalog/metadata/oscal-version [ "must have required property 'oscal-version'" ]
-// /catalog/metadata/oscal_version [ 'must NOT have additional properties' ]
+// $['catalog']['metadata'] [ "must have required property 'oscal-version'" ]
+// $['catalog']['metadata'] [ 'must NOT have the additional property "oscal_version"' ]
 ```
 
 ## Highlights

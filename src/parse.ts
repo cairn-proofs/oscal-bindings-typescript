@@ -63,7 +63,7 @@ function parseInput(input: Input, expected?: string): unknown {
   const { value, rootKey } = read(input, expected);
   if (!passes(documentValidators(rootKey).failFast, value)) {
     const failures = collectSelected(documentValidators(rootKey).full, value);
-    throw new ParseError(`the ${rootKey} document is not valid at ${failures.length} location(s)`, failures);
+    throw new ParseError(`the ${rootKey} document is not valid at ${failures.length} fault(s)`, failures);
   }
   const broken = constraintFailures(value);
   if (broken.length === 0) return value;
