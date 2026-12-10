@@ -176,10 +176,12 @@ The gate result goes in the pull request description. `PERFORMANCE.md` does not 
    (ERR-004.05, owner #80). That last case fails only in the location format of `oscal-activity-type-values`, and it
    gives the right validity, category and constraint id, so it meets the exception. After the four #79 entries leave
    the list, D9 makes ERR-004 `implemented`. The issue names ERR-004 item 4 and ERR-004.06 as the category of these
-   inputs. 3. The entries `parse`, `parseYaml`, `parseYamlFile` and `isValid` cite PRS-020 and PRS-023. These are the
+   inputs.
+3. The entries `parse`, `parseYaml`, `parseYamlFile` and `isValid` cite PRS-020 and PRS-023. These are the
    entries that cite PRS-019 and run the shared pipeline. The entries `parse`, `parseYaml` and `parseYamlFile` also
    cite ERR-004. `isValid` already cites ERR-002, which PRS-020 and PRS-023 name for the validity check. `parseFile`
-   and the typed parsers keep their entries, as they keep them for PRS-016 to PRS-019. 4. The `corpus` member and the
+   and the typed parsers keep their entries, as they keep them for PRS-016 to PRS-019.
+4. The `corpus` member and the
    `badge` come from the checker with `--write` and the corpus results of a run, as `DEVELOPING.md` states. The count
    of expected failures drops from 448 to 444.
 

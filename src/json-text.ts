@@ -227,6 +227,8 @@ export function checkJsonText(text: string): void {
     i = end + 1;
   }
 
+  // A text with a deep member that a repeated key dropped can grow the stack far past the limit. Do not keep that memory.
+  if (frames.length > MAX_NESTING_DEPTH + 1) frames.length = MAX_NESTING_DEPTH + 1;
   if (tooDeep) throw new ParseError(depthLimitMessage, [], { limit: "nesting-depth" });
   if (finding !== undefined) throw new ParseError(finding);
 }

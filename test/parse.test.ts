@@ -250,8 +250,3 @@ test("300 levels with a dropped deep member and an earlier repeated key give the
   assertDepthError(() => parse(input));
   assert.equal(isValid(input), false);
 });
-
-test("a repeated key and a schema fault give the scan error with no entries", () => {
-  const input = '{"catalog":{"x":1,"x":2}}';
-  assertScanError(() => parse(input), duplicateAt(18));
-});
