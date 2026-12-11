@@ -10,6 +10,8 @@ import type { OscalDocument } from "./generated/oscal.ts";
 import { compareLocations, normalizedPath, type Segment } from "./location.ts";
 import {
   checkedBaseUri,
+  documentRootKey,
+  nodeAt,
   resolveDocumentLinkTarget,
   resolveOptions,
   type ResolvedTarget,
@@ -19,30 +21,6 @@ import {
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-
-/** Checks the document argument with the check of the resolve operations (D5). */
-function documentRootKey(document: unknown): string {
-  try {
-    return wrapperRootKey(document);
-  } catch {
-    throw new TypeError("the document is not an OSCAL document wrapper");
-  }
-}
-
-/** The node that a Normalized Path selects, or `undefined` when a segment selects nothing. */
-function nodeAt(document: unknown, path: readonly Segment[]): unknown {
-  let node = document;
-  for (const segment of path) {
-    if (typeof segment === "number") {
-      if (!Array.isArray(node) || segment < 0 || segment >= node.length) return undefined;
-      node = node[segment];
-    } else {
-      if (!isPlainObject(node) || !Object.hasOwn(node, segment)) return undefined;
-      node = node[segment];
-    }
-  }
-  return node;
-}
 
 /** The `href` of the link at `path`, or `undefined` when the node has no string `href`. */
 function linkHref(document: unknown, path: readonly Segment[]): string | undefined {
@@ -89,11 +67,14 @@ export async function checkRemoteConstraints(
   // D3 step 3: collect the links of each remote entry, remove repeats, and sort them by location.
   const { manifest, hasKeyIds } = loadManifest().remoteManifest();
   const documentLinks = manifest.documentLinks(document);
-  const links = new Map<string, { readonly entry: number; readonly path: readonly Segment[] }>();
+  // One link that several entries select gets one resolution, and gives its remote keys to each of these entries.
+  const links = new Map<string, { readonly entries: number[]; readonly path: readonly Segment[] }>();
   for (const { entry, links: paths } of documentLinks) {
     for (const path of paths) {
       const normalized = normalizedPath(path);
-      if (!links.has(normalized)) links.set(normalized, { entry, path });
+      const known = links.get(normalized);
+      if (known === undefined) links.set(normalized, { entries: [entry], path });
+      else known.entries.push(entry);
     }
   }
   const ordered = [...links.entries()]
@@ -127,16 +108,18 @@ export async function checkRemoteConstraints(
     if (!remote.has(name)) remote.set(name, new Set());
   }
   for (const link of ordered) {
-    const name = manifest.entries[link.entry].e["index-name"]!;
-    if (partial.has(name)) continue;
     const outcome = outcomes.get(link.normalized)!;
-    if (outcome.error !== undefined) {
-      partial.add(name);
-      remote.delete(name);
-      continue;
-    }
-    for (const key of manifest.remoteKeys(link.entry, rootValue(outcome.target!.document))) {
-      remote.get(name)!.add(key);
+    for (const entry of link.entries) {
+      const name = manifest.entries[entry].e["index-name"]!;
+      if (partial.has(name)) continue;
+      if (outcome.error !== undefined) {
+        partial.add(name);
+        remote.delete(name);
+        continue;
+      }
+      for (const key of manifest.remoteKeys(entry, rootValue(outcome.target!.document))) {
+        remote.get(name)!.add(key);
+      }
     }
   }
 

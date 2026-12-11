@@ -177,7 +177,8 @@ function checkFailureCount(adapter: Adapter, c: Case, error: unknown): void {
  * The operations of the corpus that runCase has no rules for yet, because the binding has no code for them. The change
  * that adds the rules of an operation removes it from this set, and removes the cases of the operation from
  * expected-failures.json. Until then, test/conformance.test.ts reports each case of the operation as not run, with the
- * owner of the case as the reason, because runCase rejects an operation that it does not know.
+ * owner of the case as the reason, because runCase rejects an operation that it does not know. The set is empty now,
+ * because the binding implements each operation of the pinned corpus.
  */
 export const PENDING_OPERATIONS: ReadonlySet<string> = new Set<string>();
 /** True when runCase rejects the case, because its operation is pending. */

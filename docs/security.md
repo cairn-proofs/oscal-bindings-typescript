@@ -111,13 +111,12 @@ then accepts it.
 
 **Risk.** The schema accepts any URI in an `href`, including the `href` of an `rlink`. A document can hold a `file:` URI,
 a `javascript:` URI, an internal network address, or a cloud-metadata address. The binding does not fetch or render an
-`href` itself. `resolveImport`, `resolveDocumentLink`, `resolveProfile` and `checkRemoteConstraints` give an absolute URI that comes
-from the document to the resolver of the caller, and they read a target only through that resolver. `resolveProfile` gives
-the URI of each import of the profile, and of each profile that it imports, to the resolver.
+`href` itself. `resolveImport`, `resolveDocumentLink`, `resolveProfile` and `checkRemoteConstraints` give an absolute
+URI that comes from the document to the resolver of the caller, and they read a target only through that resolver.
+`resolveProfile` gives the URI of each import of the profile, and of each profile that it imports, to the resolver.
 `checkRemoteConstraints` gives the URI of each document link of the plan to the resolver, and it reads no document link
-of a target. `resolveLink` reads no target. If your
-resolver reads the URI, an attacker can make your server request internal addresses, read local files, or run script
-in the page of a user.
+of a target. `resolveLink` reads no target. If your resolver reads the URI, an attacker can make your server request
+internal addresses, read local files, or run script in the page of a user.
 
 **What you lose.** Your network, your files, and your users are at risk.
 

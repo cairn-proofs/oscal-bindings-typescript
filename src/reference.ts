@@ -128,7 +128,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Checks the `document` argument with the check of the `OscalDoc` constructor (D4 step 1). */
-function documentRootKey(document: unknown): string {
+export function documentRootKey(document: unknown): string {
   try {
     return wrapperRootKey(document);
   } catch {
@@ -157,11 +157,11 @@ export function checkedBaseUri(baseUri: string | undefined): string | undefined 
 }
 
 /** The node that the segments select from the wrapper, or `undefined` when a segment selects nothing (D6). */
-function nodeAt(document: OscalDocument, segments: readonly Segment[]): unknown {
+export function nodeAt(document: unknown, segments: readonly Segment[]): unknown {
   let node: unknown = document;
   for (const segment of segments) {
     if (typeof segment === "number") {
-      if (!Array.isArray(node) || segment >= node.length) return undefined;
+      if (!Array.isArray(node) || segment < 0 || segment >= node.length) return undefined;
       node = node[segment];
     } else {
       if (!isPlainObject(node) || !Object.hasOwn(node, segment)) return undefined;
