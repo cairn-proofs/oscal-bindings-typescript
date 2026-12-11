@@ -87,7 +87,9 @@ async function httpsDownload(url: string): Promise<Buffer> {
  * Returns the root directory of the cached, hash-checked artifact. A cache hit needs the complete directory and the
  * verified archive, and makes no network call. On a miss, the function downloads the archive, checks its sha256,
  * extracts the named members into a temporary directory, and then renames that directory and the archive into place,
- * so a failed run publishes nothing.
+ * so a failed run publishes nothing. When only the archive is missing or holds other bytes, and the download fails,
+ * the function still returns the complete directory, because the build and the tests read the directory only. The
+ * archive is for the hook and the install script, and a warning says that it is not refreshed.
  */
 export async function ensureSpecArtifact(options: EnsureOptions = {}): Promise<string> {
   const pin = options.pin ?? PIN;
@@ -105,7 +107,14 @@ export async function ensureSpecArtifact(options: EnsureOptions = {}): Promise<s
     return target;
   }
 
-  const bytes = await download(pin.url);
+  let bytes: Buffer;
+  try {
+    bytes = await download(pin.url);
+  } catch (error) {
+    if (!fs.existsSync(path.join(target, ".complete"))) throw error;
+    console.warn(`${(error as Error).message}\nThe archive at ${archive} is not refreshed. Run npm run artifact online.`);
+    return target;
+  }
   const actual = sha256(bytes);
   if (actual !== pin.sha256) {
     throw new SpecArtifactError(`sha256 mismatch for ${pin.url}: expected ${pin.sha256}, got ${actual}`);

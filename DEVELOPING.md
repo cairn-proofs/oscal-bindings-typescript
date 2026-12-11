@@ -24,6 +24,8 @@ To move the pin:
 3. Replace `pin.sha256` in `openspec/traceability.json`.
 4. Extract `templates/binding/bin/install.sh` from the new archive. Run it in the repository root with
    `--archive .cache/spec-artifact/archive.tar.gz`, no `--sha256`, and the default `--record` and `--hooks-dir`.
+   The script ends with the binding checker, which fails while a new requirement has no status. That failure is
+   expected here, and step 6 fixes it.
 5. The install script replaces `openspec/config.yaml`. Restore the comment above `references` and the rule
    `If you add line breaks to Markdown, break at 120 columns, not 80.`
 6. Give a status to each new requirement in `requirements` of the record.
@@ -39,7 +41,8 @@ To move the pin:
 
 The hook `.githooks/pre-commit` runs the binding checker and `openspec validate --all --strict` before each commit. It
 reads the archive from `OSCAL_SPECS_ARCHIVE` and has no default path. A contributor runs `npm run artifact` once before
-the first commit, so the hook finds the verified archive. A fresh clone has the hook off. To turn it on, run
+the first commit, so the hook finds the verified archive, and again after a pin move or a switch to a branch with
+another pin. When the hook reports a sha256 that is not the pinned one, the archive is stale: run `npm run artifact`. A fresh clone has the hook off. To turn it on, run
 `git config core.hooksPath .githooks`. The binding checker needs Node.js 22 or later and git.
 
 `npm run generate` reads two manifests of the artifact: the naming manifest `names.json`, and the constraint manifest

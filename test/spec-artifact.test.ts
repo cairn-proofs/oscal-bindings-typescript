@@ -154,3 +154,38 @@ test("a complete cache folder that was built with another list of members is not
   assert.notEqual(root, old);
   assert.ok(fs.existsSync(path.join(root, "manifest", "unused.json")));
 });
+
+test("a complete directory is returned when the archive file is stale and the download fails", async () => {
+  const { bytes, pin, cacheRoot } = fixture();
+  const root = await ensureSpecArtifact({ pin, cacheRoot, download: async () => bytes });
+  fs.writeFileSync(archivePath(cacheRoot), "another pin");
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const again = await ensureSpecArtifact({
+      pin,
+      cacheRoot,
+      download: async () => {
+        throw new SpecArtifactError("cannot download offline");
+      },
+    });
+    assert.equal(again, root);
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(fs.readFileSync(archivePath(cacheRoot)), Buffer.from("another pin"));
+});
+
+test("a missing directory and a failed download still throw", async () => {
+  const { pin, cacheRoot } = fixture();
+  await assert.rejects(
+    ensureSpecArtifact({
+      pin,
+      cacheRoot,
+      download: async () => {
+        throw new SpecArtifactError("cannot download offline");
+      },
+    }),
+    SpecArtifactError,
+  );
+});

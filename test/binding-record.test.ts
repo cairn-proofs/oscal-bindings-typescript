@@ -9,7 +9,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { artifactPaths, archivePath, ensureSpecArtifact, SPEC_ARTIFACT_SHA256, SPEC_ARTIFACT_URL } from "../scripts/spec-artifact.ts";
+import {
+  archivePath,
+  artifactPaths,
+  ensureSpecArtifact,
+  SPEC_ARTIFACT_SHA256,
+  SPEC_ARTIFACT_URL,
+} from "../scripts/spec-artifact.ts";
 const RECORD = "openspec/traceability.json";
 interface TraceabilityRecord {
   pin: { archive: string; sha256: string };
