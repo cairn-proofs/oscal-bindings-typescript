@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { ensureSpecArtifact, type Pin, SpecArtifactError } from "../scripts/spec-artifact.ts";
+import { archivePath, ensureSpecArtifact, type Pin, SpecArtifactError } from "../scripts/spec-artifact.ts";
 
 /** Builds a small archive with the layout of the spec artifact, and a pin for it. */
 function fixture() {
@@ -40,6 +40,7 @@ test("a miss downloads once, extracts only the named members, and a hit makes no
   assert.equal(fs.readFileSync(path.join(root, "VERSION"), "utf8"), "9.9.9+oscal.1.2.3\n");
   assert.ok(fs.existsSync(path.join(root, "manifest", "names.json")));
   assert.ok(!fs.existsSync(path.join(root, "manifest", "unused.json")));
+  assert.deepEqual(fs.readFileSync(archivePath(cacheRoot)), bytes);
 
   const again = await ensureSpecArtifact({
     pin,
@@ -87,7 +88,51 @@ test("parallel misses publish once and never remove a published directory", asyn
   const roots = await Promise.all(Array.from({ length: 8 }, () => ensureSpecArtifact({ pin, cacheRoot, download })));
   assert.equal(new Set(roots).size, 1);
   for (const root of roots) assert.ok(fs.existsSync(path.join(root, "manifest", "names.json")));
-  assert.deepEqual(fs.readdirSync(cacheRoot), [path.basename(roots[0])]);
+  assert.deepEqual(fs.readdirSync(cacheRoot).sort(), ["archive.tar.gz", path.basename(roots[0])].sort());
+});
+
+test("a complete directory with no archive file is a miss", async () => {
+  const { bytes, pin, cacheRoot } = fixture();
+  const root = await ensureSpecArtifact({ pin, cacheRoot, download: async () => bytes });
+  fs.rmSync(archivePath(cacheRoot));
+  const directories = () =>
+    fs
+      .readdirSync(cacheRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  const before = directories();
+  let calls = 0;
+  const again = await ensureSpecArtifact({
+    pin,
+    cacheRoot,
+    download: async () => {
+      calls += 1;
+      return bytes;
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(again, root);
+  assert.deepEqual(directories(), before);
+  assert.deepEqual(fs.readFileSync(archivePath(cacheRoot)), bytes);
+});
+
+test("an archive file with other bytes is a miss and is replaced", async () => {
+  const { bytes, pin, cacheRoot } = fixture();
+  await ensureSpecArtifact({ pin, cacheRoot, download: async () => bytes });
+  fs.writeFileSync(archivePath(cacheRoot), "another pin");
+  let calls = 0;
+  const root = await ensureSpecArtifact({
+    pin,
+    cacheRoot,
+    download: async () => {
+      calls += 1;
+      return bytes;
+    },
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(fs.readFileSync(archivePath(cacheRoot)), bytes);
+  assert.ok(fs.existsSync(path.join(root, ".complete")));
 });
 
 test("a complete cache folder that was built with another list of members is not reused", async () => {

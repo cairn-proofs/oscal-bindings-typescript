@@ -3,7 +3,7 @@
  *
  * The sha256 is the pin. The tag only names the release. To move to a new artifact, change the version and the
  * sha256 together. The archive is checked before any file leaves it, and only the named members are extracted, so a
- * member path cannot point outside the cache.
+ * member path cannot point outside the cache. The cache keeps the verified archive as `archive.tar.gz`.
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -39,6 +39,11 @@ export const MEMBERS = [
 ] as const;
 
 export const DEFAULT_CACHE_ROOT = path.resolve(".cache/spec-artifact");
+
+/** The verified archive that the cache keeps for the hook and the install script. */
+export function archivePath(cacheRoot = DEFAULT_CACHE_ROOT): string {
+  return path.join(cacheRoot, "archive.tar.gz");
+}
 
 export class SpecArtifactError extends Error {}
 
@@ -79,9 +84,10 @@ async function httpsDownload(url: string): Promise<Buffer> {
 }
 
 /**
- * Returns the root directory of the cached, hash-checked artifact. A cache hit makes no network call. On a miss, the
- * function downloads the archive, checks its sha256, extracts the named members into a temporary directory, and then
- * renames that directory into place, so a failed run publishes nothing.
+ * Returns the root directory of the cached, hash-checked artifact. A cache hit needs the complete directory and the
+ * verified archive, and makes no network call. On a miss, the function downloads the archive, checks its sha256,
+ * extracts the named members into a temporary directory, and then renames that directory and the archive into place,
+ * so a failed run publishes nothing.
  */
 export async function ensureSpecArtifact(options: EnsureOptions = {}): Promise<string> {
   const pin = options.pin ?? PIN;
@@ -90,7 +96,14 @@ export async function ensureSpecArtifact(options: EnsureOptions = {}): Promise<s
   // The folder name holds a short hash of the member list, so a cache that was built with another list is not reused.
   const membersHash = sha256(Buffer.from(JSON.stringify(pin.members))).slice(0, 8);
   const target = path.join(cacheRoot, `${pin.version}-${pin.sha256.slice(0, 12)}-${membersHash}`);
-  if (fs.existsSync(path.join(target, ".complete"))) return target;
+  const archive = archivePath(cacheRoot);
+  if (
+    fs.existsSync(path.join(target, ".complete")) &&
+    fs.existsSync(archive) &&
+    sha256(fs.readFileSync(archive)) === pin.sha256
+  ) {
+    return target;
+  }
 
   const bytes = await download(pin.url);
   const actual = sha256(bytes);
@@ -101,29 +114,34 @@ export async function ensureSpecArtifact(options: EnsureOptions = {}): Promise<s
   fs.mkdirSync(cacheRoot, { recursive: true });
   const work = fs.mkdtempSync(path.join(cacheRoot, ".tmp-"));
   try {
-    const archive = path.join(work, "archive.tar.gz");
-    fs.writeFileSync(archive, bytes);
-    const out = path.join(work, "out");
-    fs.mkdirSync(out);
-    const members = pin.members.map((m) => `${pin.top}/${m}`);
-    try {
-      // Argument array, no shell. "--" ends the options, so no member name can act as a flag.
-      await promisify(execFile)("tar", ["-xzf", archive, "-C", out, "--", ...members]);
-    } catch (error) {
-      throw new SpecArtifactError(`cannot extract ${members.join(", ")}: ${(error as Error).message}`);
-    }
-    const root = path.join(out, pin.top);
-    fs.writeFileSync(path.join(root, ".complete"), `${pin.sha256}\n`);
-    // Never remove a published directory: another process (node --test runs files in parallel) can be reading it.
-    // The rename is atomic, so a published directory is always complete. If another process published first, its
-    // copy holds the same checked bytes, and this copy is discarded with the work directory.
+    const downloaded = path.join(work, "archive.tar.gz");
+    fs.writeFileSync(downloaded, bytes);
     if (!fs.existsSync(path.join(target, ".complete"))) {
+      const out = path.join(work, "out");
+      fs.mkdirSync(out);
+      const members = pin.members.map((m) => `${pin.top}/${m}`);
       try {
-        fs.renameSync(root, target);
+        // Argument array, no shell. "--" ends the options, so no member name can act as a flag.
+        await promisify(execFile)("tar", ["-xzf", downloaded, "-C", out, "--", ...members]);
       } catch (error) {
-        if (!fs.existsSync(path.join(target, ".complete"))) throw error;
+        throw new SpecArtifactError(`cannot extract ${members.join(", ")}: ${(error as Error).message}`);
+      }
+      const root = path.join(out, pin.top);
+      fs.writeFileSync(path.join(root, ".complete"), `${pin.sha256}\n`);
+      // Never remove a published directory: another process (node --test runs files in parallel) can be reading it.
+      // The rename is atomic, so a published directory is always complete. If another process published first, its
+      // copy holds the same checked bytes, and this copy is discarded with the work directory.
+      if (!fs.existsSync(path.join(target, ".complete"))) {
+        try {
+          fs.renameSync(root, target);
+        } catch (error) {
+          if (!fs.existsSync(path.join(target, ".complete"))) throw error;
+        }
       }
     }
+    // Publish the archive after the directory. The rename replaces an old archive atomically, and a parallel process
+    // renames the same checked bytes.
+    fs.renameSync(downloaded, archive);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
