@@ -10,29 +10,40 @@ npm run check
 The toolchain includes `actionlint`. Run `actionlint` after a change to a file in `.github/workflows/`.
 
 The check gate downloads a pinned spec artifact release from cairn-proofs/oscal-bindings-specs over HTTPS. The pin is
-release `v0.11.0+oscal.1.2.3`. The record `openspec/traceability.json` holds the pin in `pin`. It names the vendored
-archive in `vendor/` and its sha256. `scripts/spec-artifact.ts` holds the same sha256 in `SPEC_ARTIFACT_SHA256`, for
-generation and for the tests. `test/binding-record.test.ts` fails when the archive, `pin.sha256` and the script differ.
+release `v0.12.0+oscal.1.2.3`. The record `openspec/traceability.json` holds the sha256 in `pin.sha256` and the URL of
+the release asset in `pin.archive`. `scripts/spec-artifact.ts` holds the version and the same sha256. `npm run artifact`
+runs `ensureSpecArtifact` and keeps the verified archive at `.cache/spec-artifact/archive.tar.gz`. `mise.toml` sets
+`OSCAL_SPECS_ARCHIVE` to that file for the hook and the install script. `test/binding-record.test.ts` fails when the
+URL, the cached archive, `pin.sha256` and the script differ.
 
 To move the pin:
 
-1. Put the new archive in `vendor/`, and replace `pin` in the record.
-2. Replace `SPEC_ARTIFACT_VERSION` and `SPEC_ARTIFACT_SHA256` in `scripts/spec-artifact.ts`.
-3. Run `templates/binding/bin/install.sh` of the new archive in the repository root, with no `--archive` and no
-   `--sha256`.
-4. Give a status to each new requirement in `requirements` of the record.
-5. Run the binding checker of the new archive with `--write`, so that it refreshes `badge`. To state the result of the
+1. Replace `SPEC_ARTIFACT_VERSION` and `SPEC_ARTIFACT_SHA256` in `scripts/spec-artifact.ts`.
+2. Run `npm run artifact`. It downloads the archive, checks its sha256, and keeps it at
+   `.cache/spec-artifact/archive.tar.gz`.
+3. Replace `pin.sha256` in `openspec/traceability.json`.
+4. Extract `templates/binding/bin/install.sh` from the new archive. Run it in the repository root with
+   `--archive .cache/spec-artifact/archive.tar.gz`, no `--sha256`, and the default `--record` and `--hooks-dir`.
+   The script ends with the binding checker, which fails while a new requirement has no status. That failure is
+   expected here, and step 6 fixes it.
+5. The install script replaces `openspec/config.yaml`. Restore the comment above `references` and the rule
+   `If you add line breaks to Markdown, break at 120 columns, not 80.`
+6. Give a status to each new requirement in `requirements` of the record.
+7. Run the binding checker of the new archive with `--write`, so that it refreshes `badge`. To state the result of the
    corpus, run `OSCAL_CORPUS_RESULTS=tmp/corpus-results.json npx tsx --test test/conformance.test.ts`, and add
    `--results tmp/corpus-results.json` to the checker.
-6. Check the import table and the document-link row of `src/reference.ts` against the descriptions and the `doc()` calls
+8. Check the import table and the document-link row of `src/reference.ts` against the descriptions and the `doc()` calls
    of the metaschema of the new release (D6 of `implement-reference-resolution`).
-7. Check the model-order table of `src/profile-model.ts` against the assemblies of
+9. Check the model-order table of `src/profile-model.ts` against the assemblies of
    `oscal_catalog_metaschema_RESOLVED.xml` and `oscal_control-common_metaschema_RESOLVED.xml` of the new release (D10
    of `implement-profile-resolution`).
+10. Check out the new tag in the store clone: `git -C <clone> checkout v<version>`.
 
-The hook `.githooks/pre-commit` runs the binding checker and `openspec validate --all --strict` before each commit. A
-fresh clone has the hook off. To turn it on, run `git config core.hooksPath .githooks`. The binding checker needs
-Node.js 22 or later and git.
+The hook `.githooks/pre-commit` runs the binding checker and `openspec validate --all --strict` before each commit. It
+reads the archive from `OSCAL_SPECS_ARCHIVE` and has no default path. A contributor runs `npm run artifact` once before
+the first commit, so the hook finds the verified archive, and again after a pin move or a switch to a branch with
+another pin. When the hook reports a sha256 that is not the pinned one, the archive is stale: run `npm run artifact`. A fresh clone has the hook off. To turn it on, run
+`git config core.hooksPath .githooks`. The binding checker needs Node.js 22 or later and git.
 
 `npm run generate` reads two manifests of the artifact: the naming manifest `names.json`, and the constraint manifest
 `constraints.json`. It copies the schema and the constraint manifest into `src/generated/`. It stops when the constraint

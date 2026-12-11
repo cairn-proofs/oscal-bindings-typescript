@@ -17,10 +17,10 @@ test("the traceability record is valid, resolves in the requirement index, and n
 
 const record = (...operations: object[]) => ({
   format: 2,
-  pin: { archive: "vendor/archive.tar.gz", sha256: "0".repeat(64) },
+  pin: { archive: "https://example.invalid/archive.tar.gz", sha256: "0".repeat(64) },
   operations,
   requirements: { "PRS-001": "implemented" },
-  badge: "0.11.0+oscal.1.2.3 | 1% implemented",
+  badge: "0.12.0+oscal.1.2.3 | 1% implemented",
 });
 
 test("a good record has no problem", () => {

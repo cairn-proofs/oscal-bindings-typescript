@@ -5,3 +5,7 @@ node = "26.13.0"
 "npm:@fission-ai/openspec" = "2.0"
 # Lints the workflow files of .github/workflows/. Run: actionlint
 "aqua:rhysd/actionlint" = "1.7.12"
+
+[env]
+# The verified archive of the pin, for the pre-commit hook and the install script. `npm run artifact` writes it.
+OSCAL_SPECS_ARCHIVE = "{{config_root}}/.cache/spec-artifact/archive.tar.gz"
