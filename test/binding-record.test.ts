@@ -1,6 +1,6 @@
 /**
  * The traceability record holds the pin of the binding, the sticker of the README shows the record, and the binding
- * checker of the pinned archive accepts the record (SRF-016, SRF-017, SRF-019).
+ * checker of the pinned archive accepts the record (SRF-016, SRF-017, SRF-019, SRF-021).
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { artifactPaths, ensureSpecArtifact, SPEC_ARTIFACT_SHA256 } from "../scripts/spec-artifact.ts";
+import { artifactPaths, archivePath, ensureSpecArtifact, SPEC_ARTIFACT_SHA256, SPEC_ARTIFACT_URL } from "../scripts/spec-artifact.ts";
 const RECORD = "openspec/traceability.json";
 interface TraceabilityRecord {
   pin: { archive: string; sha256: string };
@@ -17,12 +17,14 @@ interface TraceabilityRecord {
 }
 const record = (): TraceabilityRecord => JSON.parse(fs.readFileSync(RECORD, "utf8")) as TraceabilityRecord;
 const paths = artifactPaths(await ensureSpecArtifact());
-test("pin.archive of the record names a file, and the sha256 of that file, pin.sha256 and SPEC_ARTIFACT_SHA256 are one value", () => {
+test("pin.archive is the release URL, and the sha256 of the cached archive, pin.sha256 and SPEC_ARTIFACT_SHA256 are one value", () => {
   const { pin } = record();
-  assert.ok(fs.existsSync(pin.archive), `${pin.archive} does not exist`);
-  const actual = createHash("sha256").update(fs.readFileSync(pin.archive)).digest("hex");
+  assert.equal(pin.archive, SPEC_ARTIFACT_URL);
+  const archive = archivePath();
+  assert.ok(fs.existsSync(archive), `${archive} does not exist`);
+  const actual = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
   assert.equal(pin.sha256, SPEC_ARTIFACT_SHA256, "pin.sha256 differs from SPEC_ARTIFACT_SHA256");
-  assert.equal(actual, pin.sha256, `the sha256 of ${pin.archive} differs from pin.sha256`);
+  assert.equal(actual, pin.sha256, `the sha256 of ${archive} differs from pin.sha256`);
 });
 /** The files under `dir`, as paths from the root of the repository. */
 function filesUnder(dir: string): string[] {
@@ -67,10 +69,9 @@ test("corpus of the record has the number of cases of the pinned corpus, no fail
   assert.deepEqual([...corpus.expected].sort(), [...listed].sort());
 });
 test("the binding checker of the pinned archive accepts the record", () => {
-  const { pin } = record();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oscal-checker-"));
   try {
-    execFileSync("tar", ["-xzf", path.resolve(pin.archive), "-C", dir]);
+    execFileSync("tar", ["-xzf", archivePath(), "-C", dir]);
     const [top] = fs.readdirSync(dir);
     const store = path.join(dir, top);
     try {

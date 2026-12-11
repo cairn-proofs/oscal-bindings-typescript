@@ -25,32 +25,32 @@ commit message names the issue #88 and says which checks passed.
 
 ## 3. Move the pin
 
-- [ ] 3.1 Set `SPEC_ARTIFACT_VERSION` and `SPEC_ARTIFACT_SHA256` in `scripts/spec-artifact.ts`, and `pin.sha256` in
+- [x] 3.1 Set `SPEC_ARTIFACT_VERSION` and `SPEC_ARTIFACT_SHA256` in `scripts/spec-artifact.ts`, and `pin.sha256` in
       `openspec/traceability.json`, as [D1](design.md#d1-the-version-and-the-sha256-move-together) states. Run
       `npm run artifact`. Done when `shasum -a 256 .cache/spec-artifact/archive.tar.gz` prints the value of task 1.1.
-- [ ] 3.2 Note the output of `git config --get core.hooksPath`. Run the install script as
+- [x] 3.2 Note the output of `git config --get core.hooksPath`. Run the install script as
       [D4](design.md#d4-the-install-script-writes-the-record-the-hook-and-the-agent-guide) items 2 to 4 state. Done
       when `pin.archive` equals `SPEC_ARTIFACT_URL`, `.githooks/pre-commit` is executable and reads
       `OSCAL_SPECS_ARCHIVE`, `AGENTS.md` above "Binding notes" equals `templates/binding/AGENTS.md` of the archive and
       the section is unchanged, `git diff openspec/config.yaml` is empty, and `git config --get core.hooksPath` prints
       the noted output.
-- [ ] 3.3 Add the status of SRF-021 as D4 item 5 states. Run `npm run generate` as
+- [x] 3.3 Add the status of SRF-021 as D4 item 5 states. Run `npm run generate` as
       [D7](design.md#d7-the-generated-files-come-from-npm-run-generate) states. Done when `npm run generate:check`
       passes and `git diff src/generated/` shows only the two header lines.
-- [ ] 3.4 Update `test/binding-record.test.ts` and `test/traceability.test.ts` as D5 items 1 to 3 state. Done when
+- [x] 3.4 Update `test/binding-record.test.ts` and `test/traceability.test.ts` as D5 items 1 to 3 state. Done when
       `npx tsx --test test/binding-record.test.ts test/traceability.test.ts` passes, and
       `grep -n "pin.archive" test/binding-record.test.ts` shows no file read of it.
-- [ ] 3.5 Delete `vendor/` and the line `/vendor/` of `.github/CODEOWNERS`. Add the `[env]` section of
+- [x] 3.5 Delete `vendor/` and the line `/vendor/` of `.github/CODEOWNERS`. Add the `[env]` section of
       [D2](design.md#d2-the-verified-archive-stays-in-the-cache-under-a-fixed-name) to `mise.toml`. Done when
       `mise env | grep OSCAL_SPECS_ARCHIVE` prints the absolute path of `.cache/spec-artifact/archive.tar.gz`, and
       `git grep -n "vendor/" -- . ':!openspec/changes' ':!DEVELOPING.md'` finds no path of the archive. Task 3.6
       checks `DEVELOPING.md`.
-- [ ] 3.6 Update `DEVELOPING.md` as [D6](design.md#d6-developingmd-states-the-new-flow) states. Done when each command
+- [x] 3.6 Update `DEVELOPING.md` as [D6](design.md#d6-developingmd-states-the-new-flow) states. Done when each command
       of the pin-move steps names a file or a script that exists, and `grep -n "vendor" DEVELOPING.md` finds nothing.
-- [ ] 3.7 Refresh `corpus` and `badge` as D4 item 6 states. Done when the checker without `--write` and without
+- [x] 3.7 Refresh `corpus` and `badge` as D4 item 6 states. Done when the checker without `--write` and without
       `--results` exits 0, `badge` starts with `0.12.0+oscal.1.2.3`, and `git diff openspec/traceability.json` shows
       only `pin`, `SRF-021`, `corpus` and `badge`.
-- [ ] 3.8 Commit the group. Done when `npm run check` passes, and the hook passes in a shell where mise sets
+- [x] 3.8 Commit the group. Done when `npm run check` passes, and the hook passes in a shell where mise sets
       `OSCAL_SPECS_ARCHIVE`.
 
 ## 4. Check the result
