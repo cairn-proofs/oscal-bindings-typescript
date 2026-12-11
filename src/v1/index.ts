@@ -40,6 +40,7 @@ export {
 export { resolveImport, resolveLink, resolveDocumentLink } from "../reference.ts";
 export type { Resolver, ResolverResult, ResolveOptions, ResolvedTarget } from "../reference.ts";
 export { resolveProfile } from "../profile-resolution.ts";
+export { checkRemoteConstraints } from "../remote-constraints.ts";
 export { serialize, serializeYaml } from "../serialize.ts";
 export type { SerializeOptions } from "../serialize.ts";
 export { validateElement, supportedElementTypes } from "../validate-element.ts";

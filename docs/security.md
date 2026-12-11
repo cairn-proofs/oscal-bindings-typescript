@@ -23,8 +23,8 @@ runs one time or more. The JSON checks run again on the result. A document with 
 conversion pass. A valid document also gets the check of the constraint manifest. This check adds a cost that grows
 with the size of the document. For a catalog of 10 MiB it adds about 70 ms, and a document of 22 KiB or less takes
 less than 1 ms. [PERFORMANCE.md](../PERFORMANCE.md) has the numbers.
-`resolveImport` and `resolveDocumentLink` parse the bytes of a target as `parse` does. The caller caps the bytes that
-the resolver returns, and a `base64` value of a resource has no size limit.
+`resolveImport`, `resolveDocumentLink` and `checkRemoteConstraints` parse the bytes of a target as `parse` does. The
+caller caps the bytes that the resolver returns, and a `base64` value of a resource has no size limit.
 **What you lose.** Your service can become unavailable.
 
 **What to do.**
@@ -111,11 +111,12 @@ then accepts it.
 
 **Risk.** The schema accepts any URI in an `href`, including the `href` of an `rlink`. A document can hold a `file:` URI,
 a `javascript:` URI, an internal network address, or a cloud-metadata address. The binding does not fetch or render an
-`href` itself. `resolveImport`, `resolveDocumentLink` and `resolveProfile` give an absolute URI that comes from the
-document to the resolver of the caller, and they read a target only through that resolver. `resolveProfile` gives the
-URI of each import of the profile, and of each profile that it imports, to the resolver. `resolveLink` reads no target. If your
-resolver reads the URI, an attacker can make your server request internal addresses, read local files, or run script
-in the page of a user.
+`href` itself. `resolveImport`, `resolveDocumentLink`, `resolveProfile` and `checkRemoteConstraints` give an absolute
+URI that comes from the document to the resolver of the caller, and they read a target only through that resolver.
+`resolveProfile` gives the URI of each import of the profile, and of each profile that it imports, to the resolver.
+`checkRemoteConstraints` gives the URI of each document link of the plan to the resolver, and it reads no document link
+of a target. `resolveLink` reads no target. If your resolver reads the URI, an attacker can make your server request
+internal addresses, read local files, or run script in the page of a user.
 
 **What you lose.** Your network, your files, and your users are at risk.
 
@@ -125,9 +126,11 @@ in the page of a user.
 2. In a server-side fetch, block loopback addresses, private addresses, and cloud-metadata addresses.
 3. Escape the `href` when you render it.
 4. Never put an `href` in a `javascript:` link.
-5. Apply items 1 and 2 in the resolver that you give to `resolveImport`, `resolveDocumentLink` and `resolveProfile`.
-   Throw a `ReadError` for a URI that the resolver refuses, and cap the size of the bytes that it returns. Cap the number
-   of requests of one `resolveProfile` call. A chain of distinct profiles has no other limit.
+5. Apply items 1 and 2 in the resolver that you give to `resolveImport`, `resolveDocumentLink`, `resolveProfile` and
+   `checkRemoteConstraints`. Throw a `ReadError` for a URI that the resolver refuses, and cap the size of the bytes that
+   it returns. Cap the number of requests of one `resolveProfile` call. A chain of distinct profiles has no other limit.
+   Cap the number of requests of one `checkRemoteConstraints` call, because a plan can have any number of document
+   links.
 
 ## 3. What am I responsible for?
 

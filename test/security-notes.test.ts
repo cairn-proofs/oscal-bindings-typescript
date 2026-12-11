@@ -99,6 +99,7 @@ test("each operation that the notes name exists", async () => {
     "NotFoundError",
     "ReadError",
     "resolveProfile",
+    "checkRemoteConstraints",
   ];
   const section = notes.slice(notes.indexOf(SECTION));
   for (const name of names) {

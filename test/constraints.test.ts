@@ -15,6 +15,7 @@ import {
 } from "../src/constraints.ts";
 import { ParseError } from "../src/errors.ts";
 import { elementTypes } from "../src/generated/element-types.ts";
+import { normalizedPath } from "../src/location.ts";
 import {
   isValid,
   parse,
@@ -260,4 +261,94 @@ test("REF-011 backMatterLinkPaths holds the links that the manifest ties to a ba
     false,
     "the link of resolve-link/ssp-link-to-component is not tied to a back-matter resource",
   );
+});
+
+function readResolution<T>(name: string): T {
+  return JSON.parse(fs.readFileSync(path.join(documents, "resolution", name), "utf8")) as T;
+}
+
+type ResolutionSsp = {
+  "system-security-plan": {
+    "control-implementation": {
+      "implemented-requirements": Array<{
+        "by-components"?: Array<{ uuid: string }>;
+        statements?: Array<{
+          "statement-id": string;
+          uuid: string;
+          "by-components": Array<{ uuid: string }>;
+        }>;
+      }>;
+    };
+  };
+};
+
+test("CNS-027 remoteManifest builds the remote index and its index-has-key entry", () => {
+  const { manifest, hasKeyIds } = loadManifest().remoteManifest();
+  assert.deepEqual(
+    manifest.entries.map((entry) => entry.e.id),
+    ["oscal-ssp-by-component-uuid-index", "oscal-by-component-uuid-index"],
+  );
+  assert.deepEqual([...hasKeyIds], ["oscal-by-component-uuid-index"]);
+});
+
+test("CNS-027.01 documentLinks selects the leveraged-authorization link and no other node", () => {
+  const document = readResolution<unknown>("ssp-remote-satisfied.json");
+  const links = loadManifest().documentLinks(document);
+  assert.equal(links.length, 1);
+  assert.deepEqual(
+    links[0].links.map((link) => normalizedPath(link)),
+    ["$['system-security-plan']['system-implementation']['leveraged-authorizations'][0]['links'][0]"],
+  );
+});
+
+test("CNS-027.02 remoteKeys gives the keys of a by-component in an implemented requirement and in a statement", () => {
+  const document = readResolution<ResolutionSsp>("ssp-leveraged-remote-key.json");
+  const requirement = document["system-security-plan"]["control-implementation"]["implemented-requirements"][0];
+  requirement.statements = [
+    {
+      "statement-id": "statement",
+      uuid: "00000000-0000-4000-8000-0000000000a2",
+      "by-components": [{ uuid: "00000000-0000-4000-8000-0000000000a2" }],
+    },
+  ];
+  const manifest = loadManifest();
+  const entry = manifest.entries.findIndex((candidate) => candidate.e.id === "oscal-ssp-by-component-uuid-index");
+  assert.ok(entry >= 0);
+  assert.deepEqual(manifest.remoteKeys(entry, document["system-security-plan"]).sort(), [
+    "=00000000-0000-4000-8000-0000000000a1",
+    "=00000000-0000-4000-8000-0000000000a2",
+  ]);
+});
+
+test("CNS-015.02 a partial index gives no failure, and CNS-015.03 reads the remote key map", () => {
+  const document = readResolution<unknown>("ssp-remote-unsatisfied.json");
+  const manifest = loadManifest();
+  const linkPath =
+    "$['system-security-plan']['control-implementation']['implemented-requirements'][0]['by-components'][0]['links'][0]";
+  assert.deepEqual(manifest.evaluate(document), []);
+  assert.deepEqual(
+    manifest.evaluate(document, new Map([["by-component-uuid", new Set(["=00000000-0000-4000-8000-0000000000a9"])]])),
+    [],
+  );
+  assert.deepEqual(
+    manifest
+      .evaluate(document, new Map([["by-component-uuid", new Set<string>()]]))
+      .map((failure) => ({ id: failure.id, location: normalizedPath(failure.path) })),
+    [{ id: "oscal-by-component-uuid-index", location: linkPath }],
+  );
+});
+
+test("remoteManifest rejects an index entry whose id is an index-has-key id", () => {
+  const entry = {
+    id: "duplicate-id",
+    context: { document: ["$[0]"] },
+    target: ["$[0]['items'][*]"],
+    "index-name": "duplicate-index",
+    "key-fields": [{ target: ["$[0]['uuid']"] }],
+  };
+  const manifest = new Manifest([
+    { ...entry, kind: "index", remote: { link: ["$[0]['link']"], target: ["$[0]['item']"] } },
+    { ...entry, kind: "index-has-key", partial: true },
+  ]);
+  assert.throws(() => manifest.remoteManifest(), /duplicate-id/);
 });

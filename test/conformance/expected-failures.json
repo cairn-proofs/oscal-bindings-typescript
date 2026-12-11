@@ -1,13 +1,1 @@
-{
-  "check-remote-constraints/satisfied": "#86",
-  "check-remote-constraints/unsatisfied": "#86",
-  "check-remote-constraints/no-document-link": "#86",
-  "check-remote-constraints/local-key-and-remote-key": "#86",
-  "check-remote-constraints/leveraged-with-document-link": "#86",
-  "check-remote-constraints/not-found": "#86",
-  "check-remote-constraints/not-found-strict": "#86",
-  "check-remote-constraints/document-type-mismatch-strict": "#86",
-  "check-remote-constraints/relative-base-uri": "#86",
-  "check-remote-constraints/two-links-one-not-found": "#86",
-  "check-remote-constraints/two-links-not-found-strict": "#86"
-}
+{}

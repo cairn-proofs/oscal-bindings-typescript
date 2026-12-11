@@ -98,6 +98,18 @@ function conforming(c: Case): Adapter {
       if (throwing) fail();
       return { document: marker, baseUri: c["expected-base-uri"] ?? undefined };
     },
+    checkRemoteConstraints: async (_document, _baseUri, resolver, _strict) => {
+      for (const uri of c["expected-requests"] ?? []) {
+        // A non-strict operation keeps an unresolved link partial, so the fake does not let a resolver error escape.
+        try {
+          await resolver(uri);
+        } catch {
+          // The expected result comes from the case data below.
+        }
+      }
+      if (throwing) fail();
+      return [...(c["expected-constraints"] ?? [])];
+    },
     resolveProfile: async (_document, _baseUri, resolver, _timestamp) => {
       const call = resolver as (uri: string) => unknown;
       for (const uri of c["expected-requests"] ?? []) await call(uri);
@@ -581,6 +593,26 @@ const changes: Array<[string, Case, (a: Adapter, c: Case) => Partial<Adapter>]> 
     byId("resolve-link/reference-link-to-resource"),
     () => ({ resolveLink: () => ({ uuid: "00000000-0000-4000-8000-000000000000" }) }),
   ],
+  [
+    "check-remote-constraints: one request fewer",
+    byId("check-remote-constraints/satisfied"),
+    (_a, c) => ({
+      checkRemoteConstraints: async (_document, _baseUri, resolver) => {
+        for (const uri of (c["expected-requests"] ?? []).slice(1)) await resolver(uri);
+        return [...(c["expected-constraints"] ?? [])];
+      },
+    }),
+  ],
+  [
+    "check-remote-constraints: no constraint failure",
+    byId("check-remote-constraints/unsatisfied"),
+    (_a, c) => ({
+      checkRemoteConstraints: async (_document, _baseUri, resolver) => {
+        for (const uri of c["expected-requests"] ?? []) await resolver(uri);
+        return [];
+      },
+    }),
+  ],
 ];
 
 for (const [name, c, change] of changes) {
@@ -707,11 +739,23 @@ test("the runner skips a case with yaml false, because the binding offers YAML, 
   assert.equal(unofferedReason(byId("resolve-import/yaml-target")), undefined);
   assert.equal(unofferedReason(byId("resolve-import/absolute-href")), undefined);
 });
-test("each of the remaining operations is pending, and no other operation is", async () => {
-  const c = firstOf("check-remote-constraints", (x) => x.yaml !== false);
-  assert.equal(isPendingCase(c), true);
-  await assert.rejects(() => runCase(conforming(c), corpus.dir, c), /unknown operation/);
-  assert.deepEqual([...new Set(corpus.cases.filter(isPendingCase).map((c) => c.operation))], ["check-remote-constraints"]);
+test("no operation of the corpus is pending", () => {
+  assert.deepEqual(corpus.cases.filter(isPendingCase), []);
+});
+test("a check-remote-constraints case with no expected-requests passes with any requests", async () => {
+  const c = byId("check-remote-constraints/two-links-not-found-strict");
+  const base = conforming(c);
+  await runCase(
+    {
+      ...base,
+      checkRemoteConstraints: async (_document, _baseUri, resolver) => {
+        await resolver("https://example.org/l/ssp.json");
+        throw new Error("the resolver must throw");
+      },
+    },
+    corpus.dir,
+    c,
+  );
 });
 test("the facade case of the bytes input form gives raw bytes to the facade", async () => {
   const c = byId("facade/profile");
