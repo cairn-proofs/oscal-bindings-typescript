@@ -38,6 +38,91 @@ function escapeName(name: string): string {
   return out;
 }
 
+const hexDigit = /^[0-9a-f]{2}$/;
+
+/**
+ * Reads the Normalized Path that `normalizedPath` writes (RFC 9535, Section 2.7). A name uses the short escapes and
+ * the `\u00xx` escapes of `escapeName`, and an index is `0` or a digit 1 to 9 followed by digits. Returns
+ * `undefined` for each other text.
+ */
+export function parseNormalizedPath(text: string): Segment[] | undefined {
+  if (typeof text !== "string" || text[0] !== "$") return undefined;
+  const segments: Segment[] = [];
+  let i = 1;
+  while (i < text.length) {
+    if (text[i] !== "[") return undefined;
+    i++;
+    if (text[i] === "'") {
+      i++;
+      let name = "";
+      let closed = false;
+      while (i < text.length) {
+        const char = text[i++];
+        if (char === "'") {
+          closed = true;
+          break;
+        }
+        if (char === "\\") {
+          const escape = text[i++];
+          switch (escape) {
+            case "b":
+              name += "\b";
+              break;
+            case "f":
+              name += "\f";
+              break;
+            case "n":
+              name += "\n";
+              break;
+            case "r":
+              name += "\r";
+              break;
+            case "t":
+              name += "\t";
+              break;
+            case "'":
+              name += "'";
+              break;
+            case "\\":
+              name += "\\";
+              break;
+            case "u": {
+              if (text.slice(i, i + 2) !== "00") return undefined;
+              const hex = text.slice(i + 2, i + 4);
+              if (!hexDigit.test(hex)) return undefined;
+              const code = Number.parseInt(hex, 16);
+              // `escapeName` writes the short escapes for these five code points, so it writes no `\u00xx` for them.
+              if (code > 0x1f || code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d) {
+                return undefined;
+              }
+              name += String.fromCharCode(code);
+              i += 4;
+              break;
+            }
+            default:
+              return undefined;
+          }
+        } else {
+          if (char.codePointAt(0)! <= 0x1f) return undefined;
+          name += char;
+        }
+      }
+      if (!closed || text[i] !== "]") return undefined;
+      i++;
+      segments.push(name);
+    } else if (text[i] >= "0" && text[i] <= "9") {
+      const start = i;
+      while (text[i] >= "0" && text[i] <= "9") i++;
+      const digits = text.slice(start, i);
+      if (digits.length > 1 && digits[0] === "0") return undefined;
+      if (text[i] !== "]") return undefined;
+      i++;
+      segments.push(Number(digits));
+    } else return undefined;
+  }
+  return segments;
+}
+
 /** The RFC 9535 Normalized Path of a node (PRS-015). A string is a member name, and a number is an array index. */
 export function normalizedPath(segments: readonly Segment[]): string {
   let path = "$";

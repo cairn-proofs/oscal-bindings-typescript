@@ -812,6 +812,38 @@ export class Manifest {
     }
     return failures;
   }
+
+  /**
+   * Runs the document context queries and the target queries of each entry, with no constraint evaluation, and returns
+   * the path of each target (REF-011). The resolve operation of a link uses the paths of the `index-has-key` entries.
+   */
+  targetPaths(data: Json): Segment[][] {
+    const doc = new Doc(data, this.descKeys);
+    const paths: Segment[][] = [];
+    const cache = new Map<Compiled, F[]>();
+    const runDoc = (query: Compiled): F[] => {
+      let result = cache.get(query);
+      if (result === undefined) {
+        result = doc.runDoc(query);
+        cache.set(query, result);
+      }
+      return result;
+    };
+    for (const entry of this.entries) {
+      const contexts = dedupe(entry.ctx.length === 1 ? runDoc(entry.ctx[0]) : entry.ctx.flatMap(runDoc));
+      for (const context of contexts) {
+        const targets = entry.self
+          ? [context]
+          : dedupe(
+              entry.target.length === 1
+                ? doc.runOn(entry.target[0], context)
+                : entry.target.flatMap((query) => doc.runOn(query, context)),
+            );
+        for (const target of targets) paths.push(pathOf(target));
+      }
+    }
+    return paths;
+  }
 }
 
 let compiled: Manifest | undefined;
@@ -820,6 +852,22 @@ let compiled: Manifest | undefined;
 export function loadManifest(): Manifest {
   compiled ??= new Manifest((constraintManifest as unknown as { entries: Entry[] }).entries);
   return compiled;
+}
+
+let backMatterLinks: Manifest | undefined;
+
+/**
+ * The Normalized Paths of the `link` objects that an `index-has-key` entry of the manifest ties to a back-matter
+ * resource (REF-011). The first call compiles the four entries with the index name `index-back-matter-resource`.
+ */
+export function backMatterLinkPaths(value: unknown): Set<string> {
+  if (backMatterLinks === undefined) {
+    const entries = (constraintManifest as unknown as { entries: Entry[] }).entries.filter(
+      (entry) => entry.kind === "index-has-key" && entry["index-name"] === "index-back-matter-resource",
+    );
+    backMatterLinks = new Manifest(entries);
+  }
+  return new Set(backMatterLinks.targetPaths(value).map((path) => normalizedPath(path)));
 }
 
 /** The constraint failures of a JSON value that conforms to the schema (CNS-017). */

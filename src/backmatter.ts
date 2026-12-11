@@ -6,8 +6,15 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { BuilderError } from "./errors.ts";
-import type { BackMatterResource, BackMatterResourceRlink, Hash, HashAlgorithm } from "./generated/oscal.ts";
+import type {
+  BackMatterResource,
+  BackMatterResourceRlink,
+  Hash,
+  HashAlgorithm,
+  OscalDocument,
+} from "./generated/oscal.ts";
 import { validateElement } from "./validate-element.ts";
+import { rootKeys } from "./validators.ts";
 
 /** The optional inputs of `buildRlink`. */
 export type RlinkOptions = Pick<BackMatterResourceRlink, "media-type" | "hashes">;
@@ -87,4 +94,46 @@ export function buildResource(options: ResourceOptions = {}): BackMatterResource
       "document-ids": options["document-ids"],
     }),
   );
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * The first resource of the back-matter of `document` whose `uuid` is `uuid`, character for character (REF-005), or
+ * `undefined`. A node whose JSON type is not the type of the schema counts as absent.
+ */
+export function findResource(document: OscalDocument, uuid: string): BackMatterResource | undefined {
+  if (!isPlainObject(document)) return undefined;
+  const wrapper = document as unknown as Record<string, unknown>;
+  const rootKey = Object.keys(wrapper).find((key) => rootKeys.includes(key));
+  if (rootKey === undefined) return undefined;
+  const body = wrapper[rootKey];
+  if (!isPlainObject(body)) return undefined;
+  const backMatter = body["back-matter"];
+  if (!isPlainObject(backMatter)) return undefined;
+  const resources = backMatter.resources;
+  if (!Array.isArray(resources)) return undefined;
+  return resources.find(
+    (resource): resource is BackMatterResource => isPlainObject(resource) && resource.uuid === uuid,
+  );
+}
+
+/** The Node.js name of each algorithm of the OSCAL `HashAlgorithm` values (REF-008). */
+const hashAlgorithms: Readonly<Record<string, string>> = {
+  "SHA-224": "sha224",
+  "SHA-256": "sha256",
+  "SHA-384": "sha384",
+  "SHA-512": "sha512",
+  "SHA3-224": "sha3-224",
+  "SHA3-256": "sha3-256",
+  "SHA3-384": "sha3-384",
+  "SHA3-512": "sha3-512",
+};
+
+/** The lowercase hexadecimal digest of `bytes` for an OSCAL `HashAlgorithm`, or `undefined` for another algorithm. */
+export function digestHex(algorithm: string, bytes: Uint8Array): string | undefined {
+  const name = hashAlgorithms[algorithm];
+  if (name === undefined) return undefined;
+  return createHash(name).update(bytes).digest("hex");
 }

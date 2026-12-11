@@ -5,6 +5,7 @@ import {
   NotFoundError,
   OscalError,
   ParseError,
+  ReadError,
   ReferenceResolutionError,
   ResolutionError,
 } from "../src/v1/index.ts";
@@ -29,3 +30,25 @@ for (const { requirement, category, ErrorClass } of classes) {
     assert.equal(error.message, "the message");
   });
 }
+
+test("NotFoundError keeps its default message, and a given message replaces it", () => {
+  const fallback = new NotFoundError("/tmp/doc.json");
+  assert.equal(fallback.message, "file not found: /tmp/doc.json");
+  assert.equal(fallback.path, "/tmp/doc.json");
+  const custom = new NotFoundError("#abc", "no back-matter resource has the uuid abc");
+  assert.equal(custom.message, "no back-matter resource has the uuid abc");
+  assert.equal(custom.path, "#abc");
+});
+
+test("ReadError keeps its default message, and a given message replaces it", () => {
+  const cause = new Error("EACCES");
+  const fallback = new ReadError("/tmp/doc.json", { cause });
+  assert.equal(fallback.message, "cannot read the file: /tmp/doc.json");
+  assert.equal(fallback.path, "/tmp/doc.json");
+  assert.equal(fallback.cause, cause);
+  const custom = new ReadError("https://example.org/a", { message: "the resolver failed for https://example.org/a" });
+  assert.equal(custom.message, "the resolver failed for https://example.org/a");
+  assert.equal(custom.path, "https://example.org/a");
+  const noOptions = new ReadError("https://example.org/b");
+  assert.equal(noOptions.message, "cannot read the file: https://example.org/b");
+});

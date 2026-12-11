@@ -116,10 +116,16 @@ function categoriesOf(corpusDir: string): string[] {
  * Runs `action`, which must throw an error of category `category`. Returns that error. The error is in `category` and
  * in its ancestor, and in no other category of the corpus (ERR-009).
  */
-function reportsIn(corpusDir: string, adapter: Adapter, c: Case, category: string, action: () => unknown): unknown {
+async function reportsIn(
+  corpusDir: string,
+  adapter: Adapter,
+  c: Case,
+  category: string,
+  action: () => unknown | Promise<unknown>,
+): Promise<unknown> {
   let error: unknown;
   try {
-    action();
+    await action();
   } catch (caught) {
     error = caught;
   }
@@ -174,9 +180,6 @@ function checkFailureCount(adapter: Adapter, c: Case, error: unknown): void {
  * owner of the case as the reason, because runCase rejects an operation that it does not know.
  */
 export const PENDING_OPERATIONS: ReadonlySet<string> = new Set([
-  "resolve-import",
-  "resolve-link",
-  "resolve-document-link",
   "resolve-profile",
   "check-remote-constraints",
 ]);
@@ -232,10 +235,33 @@ function findKey(value: unknown, keys: readonly string[]): string | undefined {
   return undefined;
 }
 
+/** The resolver of a resolve case: it records each URI, and answers from the `resolver` table of the case (D12). */
+function tableResolver(
+  corpusDir: string,
+  adapter: Adapter,
+  c: Case,
+): { resolver: (uri: string) => unknown; requests: string[] } {
+  const requests: string[] = [];
+  const table = c.resolver ?? {};
+  const resolver = (uri: string): unknown => {
+    requests.push(uri);
+    const entry = table[uri];
+    if (entry === undefined) throw adapter.resolverError("not-found", uri);
+    if (entry.category !== undefined) {
+      throw adapter.resolverError(entry.category as "not-found" | "read-error", uri);
+    }
+    if (entry.input === undefined) throw adapter.resolverError("not-found", uri);
+    const bytes = new Uint8Array(fs.readFileSync(path.join(corpusDir, entry.input)));
+    return { bytes, retrievalUri: entry["retrieval-uri"] ?? uri };
+  };
+  return { resolver, requests };
+}
+
 /** Runs one corpus case through the adapter. Throws when the binding does not give the expected result. */
-export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
+export async function runCase(adapter: Adapter, corpusDir: string, c: Case): Promise<void> {
   const category = c["expected-category"] as string;
-  const reports = (a: Adapter, cc: Case, cat: string, action: () => unknown) => reportsIn(corpusDir, a, cc, cat, action);
+  const reports = (a: Adapter, cc: Case, cat: string, action: () => unknown | Promise<unknown>) =>
+    reportsIn(corpusDir, a, cc, cat, action);
   switch (c.operation) {
     case "round-trip": {
       const text = textOf(corpusDir, c);
@@ -249,7 +275,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
     }
     case "parse": {
       const input = inputOf(corpusDir, c);
-      const error = reports(adapter, c, category, () => adapter.parse(input));
+      const error = await reports(adapter, c, category, () => adapter.parse(input));
       assert.equal(adapter.isValid(input), false, `${c.id}: isValid must be false`);
       checkFailureCount(adapter, c, error);
       checkConstraints(adapter, c, error);
@@ -257,12 +283,12 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
     }
     case "parse-typed": {
       const input = inputOf(corpusDir, c);
-      reports(adapter, c, category, () => adapter.parseTyped(c["document-type"] as string, input));
+      await reports(adapter, c, category, () => adapter.parseTyped(c["document-type"] as string, input));
       return;
     }
     case "parse-file": {
       const file = path.join(corpusDir, c.input);
-      const error = reports(adapter, c, category, () => adapter.parseFile(file));
+      const error = await reports(adapter, c, category, () => adapter.parseFile(file));
       assertNamesPath(c, error, file);
       return;
     }
@@ -270,7 +296,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
       const document = adapter.parse(inputOf(corpusDir, c));
       const expected = c["expected-period"];
       if (expected === undefined) {
-        reports(adapter, c, category, () => adapter.assessmentPeriod(document));
+        await reports(adapter, c, category, () => adapter.assessmentPeriod(document));
         return;
       }
       const period = adapter.assessmentPeriod(document);
@@ -296,7 +322,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
         const locations = c["expected-locations"];
         if (locations !== undefined) assertSameLocations(c, result.locations, locations);
       } else {
-        reports(adapter, c, category, () => adapter.validateElement(elementType, value));
+        await reports(adapter, c, category, () => adapter.validateElement(elementType, value));
       }
       return;
     }
@@ -315,7 +341,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
             ? adapter.facadeFromPath(file)
             : adapter.facade(adapter.parse(inputOf(corpusDir, c)));
       if (category !== undefined) {
-        assertNamesPath(c, reports(adapter, c, category, build), file);
+        assertNamesPath(c, await reports(adapter, c, category, build), file);
         return;
       }
       const view = build();
@@ -335,7 +361,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
           ? adapter.buildHash((c.arguments ?? {}) as { value: string; algorithm?: string })
           : adapter.buildRlink((c.arguments ?? {}) as { href: string; "media-type"?: string; hashes?: unknown[] });
       if (category !== undefined) {
-        checkConstraints(adapter, c, reports(adapter, c, category, build));
+        checkConstraints(adapter, c, await reports(adapter, c, category, build));
         return;
       }
       assertElementEqual(c, build(), c["expected-element"], "the result");
@@ -344,7 +370,7 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
     case "build-resource": {
       const args = (c.arguments ?? {}) as { key?: string; title?: string; identifier?: string; "document-ids"?: unknown[] };
       if (category !== undefined) {
-        checkConstraints(adapter, c, reports(adapter, c, category, () => adapter.buildResource(args)));
+        checkConstraints(adapter, c, await reports(adapter, c, category, () => adapter.buildResource(args)));
         return;
       }
       const resource = adapter.buildResource(args) as Record<string, unknown>;
@@ -380,14 +406,42 @@ export function runCase(adapter: Adapter, corpusDir: string, c: Case): void {
     }
     case "yaml-parse-file": {
       const file = path.join(corpusDir, c.input);
-      const error = reports(adapter, c, category, () => adapter.parseYamlFile(file));
+      const error = await reports(adapter, c, category, () => adapter.parseYamlFile(file));
       assertNamesPath(c, error, file);
       return;
     }
     case "yaml-parse": {
       const input = inputOf(corpusDir, c);
-      const error = reports(adapter, c, category, () => adapter.parseYaml(input));
+      const error = await reports(adapter, c, category, () => adapter.parseYaml(input));
       checkFailureCount(adapter, c, error);
+      return;
+    }
+    case "resolve-import":
+    case "resolve-document-link": {
+      const document = adapter.parse(inputOf(corpusDir, c));
+      const { resolver, requests } = tableResolver(corpusDir, adapter, c);
+      const run = () =>
+        c.operation === "resolve-import"
+          ? adapter.resolveImport(document, c.reference as string, c["base-uri"], resolver)
+          : adapter.resolveDocumentLink(document, c.reference as string, c["base-uri"], resolver);
+      if (category !== undefined) {
+        await reports(adapter, c, category, run);
+      } else {
+        const result = await run();
+        assertCanonicalEqual(corpusDir, c, adapter.serialize(result.document), "the resolved target");
+        assert.equal(result.baseUri ?? null, c["expected-base-uri"] ?? null, `${c.id}: wrong base URI of the target`);
+      }
+      assert.deepEqual(requests, c["expected-requests"] ?? [], `${c.id}: wrong resolver requests`);
+      return;
+    }
+    case "resolve-link": {
+      const document = adapter.parse(inputOf(corpusDir, c));
+      if (category !== undefined) {
+        await reports(adapter, c, category, () => adapter.resolveLink(document, c.reference as string));
+        return;
+      }
+      const resource = adapter.resolveLink(document, c.reference as string);
+      assertElementEqual(c, resource, c["expected-element"], "the back-matter resource");
       return;
     }
     default:
@@ -417,13 +471,17 @@ export function checkListedIds(expected: ExpectedFailures, cases: readonly Case[
  * Rules 1 and 2: a listed case that fails passes, and a listed case that passes fails. An unlisted case runs as
  * normal.
  */
-export function runWithExpectation(expected: ExpectedFailures, c: Case, run: () => void): void {
+export async function runWithExpectation(
+  expected: ExpectedFailures,
+  c: Case,
+  run: () => void | Promise<void>,
+): Promise<void> {
   if (!(c.id in expected)) {
-    run();
+    await run();
     return;
   }
   try {
-    run();
+    await run();
   } catch {
     return;
   }
