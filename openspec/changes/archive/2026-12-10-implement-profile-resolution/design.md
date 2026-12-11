@@ -172,11 +172,12 @@ The profile resolution calls `resolveImportTarget` with the reference `normalize
 change: `AccessError`, `ReferenceResolutionError`, `NotFoundError`, `ReadError`, `IntegrityError`, `ParseError` and
 `DocumentTypeMismatchError`.
 
-**Open decision (not confirmed by the user):** the imports of `resolveProfile` parse with the schema check only. The
-`ResolutionContext` gets the member `schemaOnly`. `targetOf` calls a schema-only variant of `parseTarget` when it is
-set. `resolveImportTarget` sets it, and `resolveImport` does not, so `resolveImport` keeps its behavior. PRR-003, REF-009
-and PRS-015 conflict with the corpus here, so a task opens a contract-store issue. Alternative: a separate internal
-parse function for profile resolution. Rejected as the larger change.
+**Schema-only imports.** The imports of `resolveProfile` parse with the schema check only, as the corpus README
+requires for `resolve-profile`. The `ResolutionContext` gets the member `schemaOnly`. `targetOf` calls a schema-only
+variant of `parseTarget` when it is set. `resolveImportTarget` sets it, and `resolveImport` does not, so `resolveImport`
+keeps its behavior. PRR-003, REF-009 and PRS-015 conflict with the corpus here. The contract store issue #215 asks for
+a rule in the contract. Alternative: a separate internal parse function for profile resolution. Rejected as the larger
+change.
 
 Alternative: copy the import code into the profile resolution. #85 forbids a copy, and two copies of REF-010 can drift.
 Rejected.

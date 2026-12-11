@@ -27,7 +27,7 @@ the task. A listed case that passes fails the run, so the conformance test shows
       when a scratch copy of `canonicalJson` keeps the trailing zeros of a fraction.
 - [x] 1.3 Add `resolveImportTarget`, `ImportedTarget` and the `beforeRequest` member of `ResolutionContext` to
       `src/reference.ts`, as [D4](design.md#d4-the-internal-import-step-in-srcreferencets) states. Add the `schemaOnly` member as
-      D4 states (open decision), with a test that a target which fails the manifest parses. Export
+      D4 states, with a test that a target which fails the manifest parses. Export
       `checkedBaseUri` and `resolveOptions` for internal use. Do not export the new names from `src/v1/index.ts`. Add
       the tests of D18 item 7 to `test/reference.test.ts`. Done when `npx tsx --test test/reference.test.ts` passes,
       and the 63 `resolve-import`, `resolve-link` and `resolve-document-link` cases still pass in
@@ -132,7 +132,7 @@ the task. A listed case that passes fails the run, so the conformance test shows
 - The contract store issues #210 (PRR-032 source group), #211 (PRR-033 order scope), #212 (PRR-023 title of an add with
   `by-id`), #213 (PRR-029 resource replacement position) and #214 (PRR-046 pruning roots) settle the readings of
   [design.md, Risks / Trade-offs](design.md#risks--trade-offs) item 1. Implementation proceeds with the recorded readings.
-- Open an issue in the contract store tracker for the conflict between PRR-003 (each import resolves as REF-010 states),
+- The contract store issue #215 records the conflict between PRR-003 (each import resolves as REF-010 states),
   REF-009 and PRS-015 (a manifest failure is a parse error) on one side, and the corpus README (the runner checks a
   target against the schema only) on the other. This follows [D4](design.md#d4-the-internal-import-step-in-srcreferencets).
 - When a reading of [design.md, Risks / Trade-offs](design.md#risks--trade-offs) item 1 is in doubt, open an issue in
