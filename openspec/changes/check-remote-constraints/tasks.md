@@ -56,11 +56,11 @@ because `test/binding-record.test.ts` compares `corpus` of the record with the l
       `check-remote-constraints`.
 - [x] 3.2 Run `npm run docs`. Done when TypeDoc reports no warning, and the API reference has a page for
       `checkRemoteConstraints`.
-- [ ] 3.3 Commit the group. Done when `npm run check` passes.
+- [x] 3.3 Commit the group. Done when `npm run check` passes.
 
 ## 4. Gate (#86)
 
-- [ ] 4.1 Run `npm run check`. Done when it passes, and `git diff --stat main` lists only the files of the
+- [x] 4.1 Run `npm run check`. Done when it passes, and `git diff --stat main` lists only the files of the
       [proposal](proposal.md#impact) and this change directory.
 
 ## Workflow follow-up
