@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-11
+# The contract is in the oscal-bindings-specs store. This change implements CNS-015 and CNS-027 to CNS-030, and adds no
+# requirement of its own.
+skip_specs: true

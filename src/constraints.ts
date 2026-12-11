@@ -476,6 +476,7 @@ interface Entry {
   partial?: boolean;
   test?: string;
   "key-fields"?: Array<{ target: string[]; prefix?: string }>;
+  remote?: { link: string[]; target: string[] };
 }
 interface Group {
   ctxEntry: number;
@@ -494,6 +495,7 @@ interface CEntry {
   ctx: Compiled[];
   target: Compiled[];
   keyFields?: Array<{ target: Compiled[]; prefix?: string }>;
+  remote?: { link: Compiled[]; target: Compiled[] };
   test?: Compiled;
   re?: RegExp;
 }
@@ -502,6 +504,45 @@ export interface ConstraintFailure {
   readonly id: string;
   readonly path: readonly Segment[];
   readonly key?: string;
+}
+
+/** The keys that the key fields of an entry give to a node (CNS-014). */
+function keysOf(doc: Doc, ce: CEntry, t: F): string[] {
+  const kfs = ce.keyFields!;
+  if (kfs.length === 1 && kfs[0].target.length === 1) {
+    const kf = kfs[0];
+    const hits = dedupe(doc.runOn(kf.target[0], t));
+    if (hits.length === 0) return [];
+    const out: string[] = [];
+    for (const h of hits) {
+      const v = String(h.v);
+      if (kf.prefix === undefined) out.push("=" + v);
+      else if (v.startsWith(kf.prefix)) out.push("=" + v.slice(kf.prefix.length));
+    }
+    return out;
+  }
+  const lists = ce.keyFields!.map((kf) => {
+    const values = dedupe(kf.target.flatMap((q) => doc.runOn(q, t))).map((h) => String(h.v));
+    if (values.length === 0) return [null];
+    if (kf.prefix === undefined) return values;
+    const prefix = kf.prefix;
+    return values.map((v) => (v.startsWith(prefix) ? v.slice(prefix.length) : null));
+  });
+  let keys: Array<Array<string | null>> = [[]];
+  for (const l of lists) keys = keys.flatMap((k) => l.map((v) => [...k, v]));
+  return keys
+    .filter((k) => k.some((v) => v !== null))
+    .map((k) => JSON.stringify(k.map((v) => (v === null ? "\u0000" : `=${v}`))));
+}
+
+export interface RemoteLinks {
+  readonly entry: number;
+  readonly links: readonly Segment[][];
+}
+
+export interface RemoteManifest {
+  manifest: Manifest;
+  hasKeyIds: Set<string>;
 }
 
 export class Manifest {
@@ -522,6 +563,7 @@ export class Manifest {
       ctx: e.context.document.map(c),
       target: e.target.map(c),
       keyFields: e["key-fields"]?.map((kf) => ({ target: kf.target.map(c), prefix: kf.prefix })),
+      remote: e.remote === undefined ? undefined : { link: e.remote.link.map(c), target: e.remote.target.map(c) },
       test: e.test === undefined ? undefined : c(e.test),
       re: e.pattern === undefined ? undefined : iRegexp(e.pattern),
     }));
@@ -575,7 +617,7 @@ export class Manifest {
   }
   groups: Group[] = [];
 
-  evaluate(data: Json): ConstraintFailure[] {
+  evaluate(data: Json, remote?: ReadonlyMap<string, ReadonlySet<string>>): ConstraintFailure[] {
     const doc = new Doc(data, this.descKeys);
     const entries = this.entries;
     const failures: ConstraintFailure[] = [];
@@ -627,34 +669,6 @@ export class Manifest {
       ce.self
         ? [ctx]
         : dedupe(ce.target.length === 1 ? doc.runOn(ce.target[0], ctx) : ce.target.flatMap((q) => doc.runOn(q, ctx)));
-    const keysOf = (ce: CEntry, t: F): string[] => {
-      const kfs = ce.keyFields!;
-      if (kfs.length === 1 && kfs[0].target.length === 1) {
-        const kf = kfs[0];
-        const hits = dedupe(doc.runOn(kf.target[0], t));
-        if (hits.length === 0) return [];
-        const out: string[] = [];
-        for (const h of hits) {
-          const v = String(h.v);
-          if (kf.prefix === undefined) out.push("=" + v);
-          else if (v.startsWith(kf.prefix)) out.push("=" + v.slice(kf.prefix.length));
-        }
-        return out;
-      }
-      const lists = ce.keyFields!.map((kf) => {
-        const values = dedupe(kf.target.flatMap((q) => doc.runOn(q, t))).map((h) => String(h.v));
-        if (values.length === 0) return [null];
-        if (kf.prefix === undefined) return values;
-        const prefix = kf.prefix;
-        return values.map((v) => (v.startsWith(prefix) ? v.slice(prefix.length) : null));
-      });
-      let keys: Array<Array<string | null>> = [[]];
-      for (const l of lists) keys = keys.flatMap((k) => l.map((v) => [...k, v]));
-      return keys
-        .filter((k) => k.some((v) => v !== null))
-        .map((k) => JSON.stringify(k.map((v) => (v === null ? "\u0000" : `=${v}`))));
-    };
-
     const recs: Rec[] = [];
     const recOf = (t: F): Rec => {
       if (t.pre >= 0) {
@@ -751,14 +765,14 @@ export class Manifest {
               const seen = new Set<string>();
               let repeated: Set<string> | undefined;
               for (const t of targets)
-                for (const key of keysOf(ce, t)) {
+                for (const key of keysOf(doc, ce, t)) {
                   if (seen.has(key)) (repeated ??= new Set()).add(key);
                   else seen.add(key);
                 }
               if (repeated === undefined) break;
               const byKey = new Map<string, F[]>();
               for (const t of targets)
-                for (const key of keysOf(ce, t)) {
+                for (const key of keysOf(doc, ce, t)) {
                   if (!repeated.has(key)) continue;
                   const nodes = byKey.get(key);
                   if (nodes) nodes.push(t);
@@ -780,7 +794,7 @@ export class Manifest {
                 const nk = nodeKey(t);
                 if (members.has(nk)) continue;
                 members.add(nk);
-                for (const key of keysOf(ce, t)) {
+                for (const key of keysOf(doc, ce, t)) {
                   const l = index.get(key);
                   if (l) l.push({ t, entry: i });
                   else index.set(key, [{ t, entry: i }]);
@@ -789,9 +803,17 @@ export class Manifest {
               break;
             }
             case "index-has-key": {
-              if (e.partial) break;
-              const index = indexes.get(e["index-name"]!);
-              for (const t of targets) for (const key of keysOf(ce, t)) if (!index?.has(key)) add(i, pathOf(t), key);
+              const name = e["index-name"]!;
+              const index = indexes.get(name);
+              if (e.partial) {
+                const remoteKeys = remote?.get(name);
+                if (remoteKeys === undefined) break;
+                for (const t of targets)
+                  for (const key of keysOf(doc, ce, t))
+                    if (!index?.has(key) && !remoteKeys.has(key)) add(i, pathOf(t), key);
+                break;
+              }
+              for (const t of targets) for (const key of keysOf(doc, ce, t)) if (!index?.has(key)) add(i, pathOf(t), key);
               break;
             }
             case "expect":
@@ -812,6 +834,74 @@ export class Manifest {
     }
     return failures;
   }
+
+  /**
+   * The document links that the `remote` queries of each `index` entry select (CNS-027). The query runs on an array
+   * that holds each context node, so the query starts at `$[0]`.
+   */
+  documentLinks(data: Json): RemoteLinks[] {
+    const doc = new Doc(data, this.descKeys);
+    const result: RemoteLinks[] = [];
+    for (let entry = 0; entry < this.entries.length; entry++) {
+      const ce = this.entries[entry];
+      if (ce.remote === undefined) continue;
+      const contexts = dedupe(ce.ctx.length === 1 ? doc.runDoc(ce.ctx[0]) : ce.ctx.flatMap((query) => doc.runDoc(query)));
+      const links: F[] = [];
+      for (const context of contexts) {
+        const remote = ce.remote;
+        const hits =
+          remote.link.length === 1
+            ? doc.runOn(remote.link[0], context)
+            : remote.link.flatMap((query) => doc.runOn(query, context));
+        links.push(...hits);
+      }
+      result.push({ entry, links: dedupe(links).map(pathOf) });
+    }
+    return result;
+  }
+
+  /** The keys that the `remote` target queries of the `index` entry give to `root` (CNS-027). */
+  remoteKeys(entry: number, root: Json): string[] {
+    const ce = this.entries[entry];
+    const remote = ce.remote!;
+    const doc = new Doc([root], this.descKeys);
+    const targets =
+      remote.target.length === 1
+        ? doc.runDoc(remote.target[0])
+        : remote.target.flatMap((query) => doc.runDoc(query));
+    return dedupe(targets).flatMap((target) => keysOf(doc, ce, target));
+  }
+
+  /**
+   * The sub-manifest of the entries that `checkRemoteConstraints` reports (CNS-028). It holds each `index` entry, so
+   * that a local index is complete, and each `index-has-key` entry of an index that reads a remote document.
+   */
+  remoteManifest(): RemoteManifest {
+    if (this.remoteCache !== undefined) return this.remoteCache;
+    const remoteIndexNames = new Set(
+      this.entries
+        .filter((ce) => ce.e.kind === "index" && ce.remote !== undefined)
+        .map((ce) => ce.e["index-name"]!),
+    );
+    const entries = this.entries
+      .filter(
+        (ce) =>
+          remoteIndexNames.has(ce.e["index-name"]!) && (ce.e.kind === "index" || ce.e.kind === "index-has-key"),
+      )
+      .map((ce) => ce.e);
+    const hasKeyIds = new Set(
+      entries.flatMap((entry) =>
+        entry.kind === "index-has-key" && typeof entry.id === "string" ? [entry.id] : [],
+      ),
+    );
+    for (const entry of entries) {
+      if (entry.kind === "index" && typeof entry.id === "string" && hasKeyIds.has(entry.id))
+        throw new Error(`the constraint manifest has an index entry and an index-has-key entry with the id ${entry.id}`);
+    }
+    this.remoteCache = { manifest: new Manifest(entries), hasKeyIds };
+    return this.remoteCache;
+  }
+  private remoteCache: RemoteManifest | undefined;
 
   /**
    * Runs the document context queries and the target queries of each entry, with no constraint evaluation, and returns
