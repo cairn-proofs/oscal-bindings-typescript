@@ -27,6 +27,7 @@
  * compare a time only to a run from the same machine. The allocation numbers do not move with the machine.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -221,6 +222,33 @@ function expectThrowsOscalError(label: string, op: () => unknown): void {
   fail(`${label} did not throw`);
 }
 
+/** The NIST SP 800-53 rev5 catalog of usnistgov/oscal-content, at the commit that the corpus profile names. */
+const NIST_BASE =
+  "https://raw.githubusercontent.com/usnistgov/oscal-content/78650f02ad9321bb7b817846f8fbd4f2bcd620de/nist.gov/SP800-53/rev5/json";
+const NIST_CATALOG_URL = `${NIST_BASE}/NIST_SP-800-53_rev5_catalog.json`;
+const NIST_CATALOG_SHA256 = "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062";
+const NIST_CATALOG_CACHE = path.resolve(".cache/nist-oscal-content", "NIST_SP-800-53_rev5_catalog.json");
+
+/**
+ * The bytes of the full NIST catalog (10 MB). The first run downloads the file into the cache. Each run checks the
+ * sha256, so each run measures the same bytes. The file is not in the repository.
+ */
+async function ensureNistCatalog(): Promise<Uint8Array> {
+  const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  if (fs.existsSync(NIST_CATALOG_CACHE)) {
+    const cached = new Uint8Array(fs.readFileSync(NIST_CATALOG_CACHE));
+    if (sha256(cached) === NIST_CATALOG_SHA256) return cached;
+    fs.rmSync(NIST_CATALOG_CACHE);
+  }
+  const response = await fetch(NIST_CATALOG_URL);
+  if (!response.ok) fail(`the NIST catalog download gave HTTP ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (sha256(bytes) !== NIST_CATALOG_SHA256) fail("the downloaded NIST catalog does not match its sha256");
+  fs.mkdirSync(path.dirname(NIST_CATALOG_CACHE), { recursive: true });
+  fs.writeFileSync(NIST_CATALOG_CACHE, bytes);
+  return bytes;
+}
+
 async function buildCases(): Promise<Case[]> {
   const { documents } = artifactPaths(await ensureSpecArtifact());
   const text = (kind: "valid" | "invalid", name: string) => fs.readFileSync(path.join(documents, kind, `${name}.json`), "utf8");
@@ -285,36 +313,44 @@ async function buildCases(): Promise<Case[]> {
     check: () => expectThrowsOscalError("over-depth-limit", () => parse(tooDeep)),
   });
 
-  // The NIST example of the corpus (D17). The stand-in catalog has no control, so this is not a large resolution.
-  const nistBase =
-    "https://raw.githubusercontent.com/usnistgov/oscal-content/78650f02ad9321bb7b817846f8fbd4f2bcd620de/nist.gov/SP800-53/rev5/json";
-  const nistProfile = `${nistBase}/NIST_SP-800-53_rev5_LOW-baseline_profile.json`;
-  const nistCatalog = `${nistBase}/NIST_SP-800-53_rev5_catalog.json`;
+  // The NIST example of the corpus (D17). The profile is the corpus document. The first row resolves it against the
+  // full NIST catalog. The second row uses a small stand-in catalog with no control, which shows the fixed cost.
+  const nistProfile = `${NIST_BASE}/NIST_SP-800-53_rev5_LOW-baseline_profile.json`;
   const nistInput = fs.readFileSync(
     path.join(documents, "resolution", "profile-nist-sp800-53-rev5-low-baseline.json"),
     "utf8",
   );
   const nistProfileDocument = parse(nistInput);
+  const nistCatalogBytes = await ensureNistCatalog();
   const standInCatalog = new Uint8Array(fs.readFileSync(path.join(documents, "valid", "catalog.json")));
-  const resolveNist = () =>
+  const resolveNist = (catalog: Uint8Array) => () =>
     resolveProfile(nistProfileDocument, {
       baseUri: nistProfile,
       timestamp: "2026-01-02T00:00:00Z",
       resolver: (uri) => {
-        if (uri !== nistCatalog) throw new Error(`the benchmark resolver got ${uri}`);
-        return { bytes: standInCatalog, retrievalUri: uri };
+        if (uri !== NIST_CATALOG_URL) throw new Error(`the benchmark resolver got ${uri}`);
+        return { bytes: catalog, retrievalUri: uri };
       },
     });
-  cases.push({
-    group: "Resolve profile",
-    name: "nist-rev5-low-baseline",
-    bytes: Buffer.byteLength(nistInput),
-    op: resolveNist,
-    check: async () => {
-      const result = await resolveNist();
-      if (!("catalog" in result)) fail("resolveProfile gave no catalog");
-    },
-  });
+  const resolveCases: Array<[string, Uint8Array, boolean]> = [
+    ["nist-rev5-low-baseline", nistCatalogBytes, true],
+    ["nist-rev5-low-baseline (stand-in catalog, no control)", standInCatalog, false],
+  ];
+  for (const [name, catalog, mustHoldControls] of resolveCases) {
+    const op = resolveNist(catalog);
+    cases.push({
+      group: "Resolve profile",
+      name,
+      bytes: catalog.byteLength,
+      op,
+      check: async () => {
+        const result = await op();
+        if (!("catalog" in result)) fail("resolveProfile gave no catalog");
+        const held = JSON.stringify(result.catalog).includes('"id":"ac-1"');
+        if (held !== mustHoldControls) fail(`${name}: the result ${held ? "holds" : "holds no"} control ac-1`);
+      },
+    });
+  }
   return cases;
 }
 

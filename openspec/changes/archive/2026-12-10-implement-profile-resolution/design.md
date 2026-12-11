@@ -534,14 +534,18 @@ of a document or of the resolver. `docs/security.md` note "Error text" covers it
 4. `DEVELOPING.md`, section "How the binding is checked": the `resolve-profile` cases pass, and one operation,
    `check-remote-constraints`, stays pending. The pin-move list gets a step: check the model-order table of D10
    against the metaschema of the new release.
-5. `scripts/benchmark.ts` gets the group "Resolve profile" with one case. It resolves the corpus profile
-   `documents/resolution/profile-nist-sp800-53-rev5-low-baseline.json`, with a resolver that gives
-   `documents/valid/catalog.json` for the catalog URI, as the case `resolve-import/nist-rev5-low-baseline` does. The
-   timestamp is `2026-01-02T00:00:00Z`. Before the timing, the check of the case asserts that the result has the root
-   key `catalog`. The group uses an asynchronous form of `measure` that awaits each call. The renderer writes the group
-   as a table with the columns of "Parse, invalid input".
-6. `PERFORMANCE.md` gets the section "Resolve profile" with the figure of one run, and a note that the stand-in catalog includes no control, and the Node version, the machine
-   and the spec artifact of that run. The other sections do not change.
+5. `scripts/benchmark.ts` gets the group "Resolve profile" with two cases. Both resolve the corpus profile
+   `documents/resolution/profile-nist-sp800-53-rev5-low-baseline.json`, with a resolver that gives one catalog for the
+   catalog URI. The first case gives the full NIST SP 800-53 rev5 catalog of usnistgov/oscal-content (10 MB), at the
+   commit that the profile names. The script downloads it into `.cache/nist-oscal-content/` on the first run, and
+   checks its sha256 on each run. The second case gives `documents/valid/catalog.json`, which includes no control, as
+   the case `resolve-import/nist-rev5-low-baseline` does, and shows the fixed cost. The timestamp is
+   `2026-01-02T00:00:00Z`. Before the timing, the check of each case asserts that the result has the root key
+   `catalog`, and that it holds the control `ac-1` only for the full catalog. The group uses an asynchronous form of
+   `measure` that awaits each call. The renderer writes the group as a table with the columns of "Parse, invalid
+   input".
+6. `PERFORMANCE.md` gets the section "Resolve profile" with the figures of one run, a note on the stand-in row, and
+   the Node version, the machine and the spec artifact of that run. The other sections do not change.
 
 ### D18: Tests
 
@@ -618,7 +622,7 @@ and ERR-016 get the status `implemented`. The binding checker refreshes `corpus`
    change of reading then changes one function.
 2. [Large catalogs.] A resolution of the NIST SP 800-53 catalog walks several MB. → The import phase copies nothing,
    the indexes are `Map` objects built once for each import, and only included content is copied. The benchmark of D17
-   gives no figure for a large catalog, because its stand-in catalog includes no control.
+   gives the figure, from a resolution of the full catalog.
 3. [A long chain of distinct profiles.] A hostile resolver can give profiles without end. → `docs/security.md` tells
    the caller to cap the requests in the resolver (D17).
 4. [Two canonical JSON copies.] `src/canonical-json.ts` and the test helper can drift. → The test of D18 item 2
