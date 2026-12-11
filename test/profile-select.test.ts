@@ -95,3 +95,9 @@ test("an insert-controls selection adds no ancestor", () => {
   const selected = selectControls(index, { all: false, selectors: [{ "with-ids": ["a-1-i"] }] }, []);
   assert.deepEqual(ids(selected), ["a-1-i"]);
 });
+
+test("a with-ids or matching member of the wrong JSON type selects nothing", () => {
+  const index = buildControlIndex({ controls: [{ id: "ac-1", title: "t" }] } as never);
+  const selector = { "with-ids": "ac-1", matching: [null, 5, { pattern: 3 }] } as never;
+  assert.equal(selectControls(index, { all: false, selectors: [selector] }, []).size, 0);
+});

@@ -616,7 +616,7 @@ and ERR-016 get the status `implemented`. The binding checker refreshes `corpus`
    1. D8.1 item 1: the first included group is the source of a custom group (contract issue #210).
    2. D8.1 item 4: the `order` sorts only the top-level items of a location (#211).
    3. D10 items 3 and 4: the `title` of an add with `by-id` (#212).
-   4. D12: the in-place replacement of a resource (#213), and the roots of pruning (#214).
+   4. D12: the in-place replacement of a resource (#213), and the roots of pruning (#214, and #216 for a group that the result keeps).
 
    → Each reading is in one function with a unit test. A contract issue in the store tracker can settle a reading. A
    change of reading then changes one function.

@@ -82,15 +82,16 @@ function metadataOf(
   baseUri: string | undefined,
   timestamp: string,
 ): Metadata {
-  const metadata: Metadata = {
-    title: profile.metadata.title,
-    "last-modified": timestamp,
-    version: profile.metadata.version,
-    "oscal-version": resolvedVersion(profile, imports),
-  };
+  // A member that the profile lacks stays out of the object, so that the schema check of the result reports it as a
+  // `ResolutionError`. An `undefined` value would make `canonicalJson` throw a `TypeError` before that check.
+  const metadata = {} as Record<string, unknown>;
+  if (profile.metadata?.title !== undefined) metadata.title = profile.metadata.title;
+  metadata["last-modified"] = timestamp;
+  if (profile.metadata?.version !== undefined) metadata.version = profile.metadata.version;
+  metadata["oscal-version"] = resolvedVersion(profile, imports);
   if (baseUri !== undefined) {
     metadata.links = [{ rel: "source-profile", href: baseUri }];
-  } else {
+  } else if (profile.uuid !== undefined) {
     metadata.props = [{ name: "source-profile-uuid", value: profile.uuid }];
   }
   const roles: MetadataRole[] = [];
@@ -105,7 +106,7 @@ function metadataOf(
   }
   if (roles.length > 0) metadata.roles = roles;
   if (parties.length > 0) metadata.parties = parties;
-  return metadata;
+  return metadata as unknown as Metadata;
 }
 
 interface ResourceEntry {
@@ -165,9 +166,27 @@ function prune(
   };
   collectIdentifiers(body);
 
-  const orderedIdentifiers = [...identifiers].sort(
-    (a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0),
-  );
+  // A trie of the identifiers gives the longest identifier that starts at a `#` in time that depends on the length of
+  // that identifier, and not on the number of identifiers (PRR-038).
+  interface TrieNode {
+    readonly next: Map<string, TrieNode>;
+    end: boolean;
+  }
+  const trie: TrieNode = { next: new Map(), end: false };
+  for (const identifier of identifiers) {
+    if (identifier === "") continue;
+    let node = trie;
+    for (let position = 0; position < identifier.length; position++) {
+      const character = identifier[position];
+      let child = node.next.get(character);
+      if (child === undefined) {
+        child = { next: new Map(), end: false };
+        node.next.set(character, child);
+      }
+      node = child;
+    }
+    node.end = true;
+  }
   const paramOwners: Array<{ owner: Bag; params: Parameter[] }> = [];
   if (body.params !== undefined) paramOwners.push({ owner: body as unknown as Bag, params: body.params });
   const collectGroupParams = (groups: readonly import("./generated/oscal.ts").CatalogGroup[]): void => {
@@ -199,11 +218,16 @@ function prune(
 
   const referencesIn = (value: unknown, kind: ScanKind, sink: Set<string>, property?: string): void => {
     if (typeof value === "string") {
-      for (let index = 0; index < value.length; index++) {
-        if (value[index] !== "#") continue;
-        const rest = value.slice(index + 1);
-        const identifier = orderedIdentifiers.find((candidate) => rest.startsWith(candidate));
-        if (identifier !== undefined) sink.add(identifier);
+      for (let index = value.indexOf("#"); index !== -1; index = value.indexOf("#", index + 1)) {
+        let node = trie;
+        let longest = -1;
+        for (let position = index + 1; position < value.length; position++) {
+          const child = node.next.get(value[position]);
+          if (child === undefined) break;
+          node = child;
+          if (node.end) longest = position + 1;
+        }
+        if (longest !== -1) sink.add(value.slice(index + 1, longest));
       }
       if (property !== undefined && markupProperties.has(property)) {
         for (const match of value.matchAll(INSERT_PARAM)) sink.add(match[1]);
@@ -272,6 +296,17 @@ function prune(
   // The profile's custom merge and modify members are roots (D12).
   if (isPlainObject(profile.merge) && isPlainObject(profile.merge.custom)) {
     roots.push({ value: profile.merge.custom, kind: undefined });
+    // The scan of an object does not enter `groups`, so each custom group is a root of its own. Its links, parts and
+    // props then count as references of the `custom` section (PRR-030 condition 2, PRR-046 condition 3).
+    const addCustomGroups = (groups: unknown): void => {
+      if (!Array.isArray(groups)) return;
+      for (const group of groups) {
+        if (!isPlainObject(group)) continue;
+        roots.push({ value: group, kind: "group" });
+        addCustomGroups(group.groups);
+      }
+    };
+    addCustomGroups(profile.merge.custom.groups);
   }
   if (isPlainObject(profile.modify)) roots.push({ value: profile.modify, kind: undefined });
 

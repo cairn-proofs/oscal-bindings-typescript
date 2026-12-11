@@ -63,11 +63,15 @@ export function buildControlIndex(catalog: Catalog): ControlIndex {
 /** The controls that one `with-ids` or `matching` selector selects. */
 function selectedBy(index: ControlIndex, selector: ControlCommonSelectControlById): Set<Control> {
   const selected = new Set<Control>();
-  for (const id of selector["with-ids"] ?? []) {
+  // A member with the wrong JSON type counts as absent (D15), as in the other selection code.
+  const withIds: unknown = selector["with-ids"];
+  for (const id of Array.isArray(withIds) ? withIds : []) {
+    if (typeof id !== "string") continue;
     for (const control of index.byId.get(id) ?? []) selected.add(control);
   }
-  for (const matching of selector.matching ?? []) {
-    if (typeof matching.pattern !== "string") continue;
+  const matchings: unknown = selector.matching;
+  for (const matching of Array.isArray(matchings) ? matchings : []) {
+    if (matching === null || typeof matching !== "object" || typeof matching.pattern !== "string") continue;
     for (const control of index.controls) {
       if (globMatches(matching.pattern, control.id)) selected.add(control);
     }

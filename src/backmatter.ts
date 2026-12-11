@@ -121,7 +121,7 @@ const hashAlgorithms: Readonly<Record<string, string>> = {
 
 /** The lowercase hexadecimal digest of `bytes` for an OSCAL `HashAlgorithm`, or `undefined` for another algorithm. */
 export function digestHex(algorithm: string, bytes: Uint8Array): string | undefined {
+  if (!Object.hasOwn(hashAlgorithms, algorithm)) return undefined;
   const name = hashAlgorithms[algorithm];
-  if (name === undefined) return undefined;
   return createHash(name).update(bytes).digest("hex");
 }

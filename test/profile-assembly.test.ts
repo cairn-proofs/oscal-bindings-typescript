@@ -219,3 +219,39 @@ test("a result that fails the schema is a ResolutionError", () => {
       error instanceof ResolutionError && /the catalog that the profile .* resolves to is not valid/.test(error.message),
   );
 });
+
+test("PRR-030 a link or an insert marker in a custom group keeps its resource and its loose param", () => {
+  const custom = {
+    groups: [
+      {
+        id: "g",
+        title: "G",
+        links: [{ href: "#00000000-0000-4000-8000-000000000050", rel: "x" }],
+        groups: [{ id: "h", title: "H", parts: [{ name: "p", prose: "{{ insert: param, lp }}" }] }],
+      },
+    ],
+  };
+  const profileValue = profile({
+    merge: { custom },
+    "back-matter": { resources: [resource("00000000-0000-4000-8000-000000000050")] },
+  });
+  const body = { params: [{ id: "lp", label: "L" }], groups: structuredClone(custom.groups) } as unknown as MergeBody;
+  const catalog = run(body, [imported()], profileValue);
+  assert.deepEqual(catalog.params?.map((param) => param.id), ["lp"]);
+  assert.equal(catalog["back-matter"]?.resources?.length, 1);
+});
+
+test("a profile with no title or no metadata gives a ResolutionError, and not a TypeError", () => {
+  const noTitle = profile({ metadata: { ...metadata, title: undefined } });
+  assert.throws(() => run({}, [imported()], noTitle), ResolutionError);
+  const noMetadata = { uuid, imports: [] } as unknown as Profile;
+  assert.throws(() => run({}, [], noMetadata), ResolutionError);
+});
+
+test("PRR-038 a long run of # characters does not slow the reference scan by the number of identifiers", () => {
+  const controls = Array.from({ length: 3000 }, (_, index) => ({ id: `c-${index}`, title: "t" }));
+  const long = { id: "long", title: "t", parts: [{ name: "p", prose: "#".repeat(100_000) }] };
+  const started = Date.now();
+  run({ controls: [...controls, long] } as unknown as MergeBody, [imported()]);
+  assert.ok(Date.now() - started < 2000);
+});
