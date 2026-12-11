@@ -57,18 +57,32 @@ Node 26.13.0 on darwin arm64, Apple M4 Max. Spec artifact 0.9.0+oscal.1.2.3.
 | wrong-document-type (parseCatalog on a profile) | 1.8 KiB | 4.5 µs | 223,028 | 0.5 | 5.3 KiB |
 | over-depth-limit (300 levels) | 600 B | 11.0 µs | 90,549 | 0.9 | 34.2 KiB |
 
+### Resolve profile
+
+Node 26.13.0 on darwin arm64, Apple M4 Max. Spec artifact 0.11.0+oscal.1.2.3.
+
+| Case | Size | Median | Ops/s | ±% | Allocated/op |
+|---|---:|---:|---:|---:|---:|
+| nist-rev5-low-baseline | 10.0 MiB | 109.4 ms | 9 | 1.0 | 142.6 MiB |
+| nist-rev5-low-baseline (stand-in catalog, no control) | 15.5 KiB | 79.9 µs | 12,517 | 1.0 | 154.8 KiB |
+
+The first row resolves the corpus profile against the full NIST SP 800-53 rev5 catalog of usnistgov/oscal-content, and
+the Size column gives the size of that catalog. The profile selects 149 control ids. The second row uses the corpus
+`catalog.json`, which includes no control, so it shows the fixed cost of a call. The script downloads the full catalog
+on the first run, into `.cache/nist-oscal-content/`, and checks its sha256 on each run.
+
 ### First call and process memory
 
 | Measure | Value |
 |---|---:|
 | First parse in the process (catalog, compiles its validators) | 162.1 ms |
 | First parse of a second document type (profile) | 3.9 ms |
-| Peak resident memory of the process | 275.0 MiB |
+| Peak resident memory of the process | 302.8 MiB |
 
 Allocated/op is the V8 heap that one call allocates. Retained/doc is the heap that one parsed document keeps after a garbage collection. Peak resident memory covers the whole process, including this script. `serialize` has no error path.
 ## How to measure
 
-`npm run bench` measures `parse` and `serialize` on the documents of the pinned corpus. It prints Markdown tables that
+`npm run bench` measures `parse` and `serialize` on the documents of the pinned corpus, and `resolveProfile` on the corpus profile of NIST SP 800-53 rev5 against the full catalog (a 10 MB download on the first run). It prints Markdown tables that
 you can paste into a pull request. It is not part of `npm run check`, because the times depend on the machine.
 
 For each case it reports the median time of one call, the throughput, and the V8 heap that one call allocates. For

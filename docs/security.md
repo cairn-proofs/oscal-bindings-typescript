@@ -43,14 +43,16 @@ holds lines of the input. An attacker can put long strings, control characters, 
 logs or add fake log lines. If you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in
 `ReadError.cause` (for example `EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their
 permissions, and their absolute paths. The path of a `NotFoundError` or a `ReadError` of a resolve operation can hold a
-URI or an `href` of the document, and `ReadError.cause` can hold the error of the resolver of the caller.
+URI or an `href` of the document, and `ReadError.cause` can hold the error of the resolver of the caller. The `message`
+of a `ResolutionError` can hold a URI, an `href` or a version from a document.
 
 **What you lose.** Your logs can contain false entries. An attacker can learn the layout of your file system.
 
 **What to do.**
 
-1. Treat `failures[].location`, `failures[].messages`, the `message` of a `ParseError` for a syntax error,
-   `NotFoundError.path`, `ReadError.path`, and the text of the Node file system error in `ReadError.cause` as untrusted.
+1. Treat `failures[].location`, `failures[].messages`, the `message` of a `ParseError` for a syntax error, the
+   `message` of a `ResolutionError`, `NotFoundError.path`, `ReadError.path`, and the text of the Node file system error
+   in `ReadError.cause` as untrusted.
 2. Do not show this text to an end user. Show a generic message instead.
 3. Write this text to a log. Use `JSON.stringify` and a length cap.
 
@@ -109,8 +111,9 @@ then accepts it.
 
 **Risk.** The schema accepts any URI in an `href`, including the `href` of an `rlink`. A document can hold a `file:` URI,
 a `javascript:` URI, an internal network address, or a cloud-metadata address. The binding does not fetch or render an
-`href` itself. `resolveImport` and `resolveDocumentLink` give an absolute URI that comes from the document to the
-resolver of the caller, and they read a target only through that resolver. `resolveLink` reads no target. If your
+`href` itself. `resolveImport`, `resolveDocumentLink` and `resolveProfile` give an absolute URI that comes from the
+document to the resolver of the caller, and they read a target only through that resolver. `resolveProfile` gives the
+URI of each import of the profile, and of each profile that it imports, to the resolver. `resolveLink` reads no target. If your
 resolver reads the URI, an attacker can make your server request internal addresses, read local files, or run script
 in the page of a user.
 
@@ -122,8 +125,9 @@ in the page of a user.
 2. In a server-side fetch, block loopback addresses, private addresses, and cloud-metadata addresses.
 3. Escape the `href` when you render it.
 4. Never put an `href` in a `javascript:` link.
-5. Apply items 1 and 2 in the resolver that you give to `resolveImport` and `resolveDocumentLink`. Throw a `ReadError`
-   for a URI that the resolver refuses, and cap the size of the bytes that it returns.
+5. Apply items 1 and 2 in the resolver that you give to `resolveImport`, `resolveDocumentLink` and `resolveProfile`.
+   Throw a `ReadError` for a URI that the resolver refuses, and cap the size of the bytes that it returns. Cap the number
+   of requests of one `resolveProfile` call. A chain of distinct profiles has no other limit.
 
 ## 3. What am I responsible for?
 

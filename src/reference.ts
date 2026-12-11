@@ -12,13 +12,25 @@ import {
   IntegrityError,
   NotFoundError,
   OscalError,
+  ParseError,
   ReadError,
   ReferenceResolutionError,
 } from "./errors.ts";
 import type { BackMatterResource, OscalDocument } from "./generated/oscal.ts";
+import { checkJsonText } from "./json-text.ts";
 import { normalizedPath, parseNormalizedPath, type Segment } from "./location.ts";
 import { parseTarget } from "./parse.ts";
+import { decodeText } from "./text.ts";
 import { resolveHref } from "./uri.ts";
+import {
+  collectSelected,
+  depthLimitMessage,
+  documentValidators,
+  exceedsDepthLimit,
+  passes,
+  rootKeyOf,
+} from "./validators.ts";
+import { yamlToJson } from "./yaml.ts";
 
 /** What a resolver gives for one URI (REF-001). */
 export interface ResolverResult {
@@ -45,6 +57,15 @@ export interface ResolvedTarget {
   readonly document: OscalDocument;
   /** The base URI of the target, or undefined when it has none. */
   readonly baseUri: string | undefined;
+}
+
+/**
+ * An imported target (D4 of implement-profile-resolution). It adds the URI that the operation gave to the resolver
+ * and the retrieval URI that the resolver gave, or `undefined` for a base64 target.
+ */
+export interface ImportedTarget extends ResolvedTarget {
+  readonly retrievalUri: string | undefined;
+  readonly requestUri: string | undefined;
 }
 
 /** An import row of the metaschema (REF-004). A `null` pattern item is an array index. */
@@ -116,7 +137,7 @@ function documentRootKey(document: unknown): string {
 }
 
 /** Checks the `options` argument (D4 step 1). */
-function resolveOptions(options: unknown): { baseUri: string | undefined; resolver: Resolver } {
+export function resolveOptions(options: unknown): { baseUri: string | undefined; resolver: Resolver } {
   if (!isPlainObject(options)) throw new TypeError("the options are not an object");
   if (typeof options.resolver !== "function") throw new TypeError("the options.resolver is not a function");
   if (options.baseUri !== undefined && typeof options.baseUri !== "string") {
@@ -126,7 +147,7 @@ function resolveOptions(options: unknown): { baseUri: string | undefined; resolv
 }
 
 /** Checks a base URI against the production `URI` of RFC 3986 and removes its fragment (REF-002). */
-function checkedBaseUri(baseUri: string | undefined): string | undefined {
+export function checkedBaseUri(baseUri: string | undefined): string | undefined {
   if (baseUri === undefined) return undefined;
   if (!datatypeGrammars.uri(baseUri)) {
     throw new ReferenceResolutionError(`the base URI ${baseUri} is not an absolute URI`);
@@ -201,6 +222,44 @@ function findDocumentLink(
   const node = nodeAt(document, segments);
   if (!isPlainObject(node) || node.rel !== "system-security-plan" || typeof node.href !== "string") return undefined;
   return { href: node.href };
+}
+
+/** The bytes that REF-009 skips before it reads the first byte of a target. */
+const skippedBeforeTarget = new Set([0x20, 0x09, 0x0a, 0x0d]);
+
+/**
+ * Parses a target with the schema check only, as the corpus runner does for an import of `resolveProfile` (D4 of
+ * implement-profile-resolution). The steps are the steps of `parseTarget`, without the constraint manifest.
+ */
+function parseTargetSchemaOnly(bytes: Uint8Array, allowed: readonly string[]): OscalDocument {
+  let start = 0;
+  for (;;) {
+    if (bytes[start] === 0xef && bytes[start + 1] === 0xbb && bytes[start + 2] === 0xbf) start += 3;
+    else if (skippedBeforeTarget.has(bytes[start])) start++;
+    else break;
+  }
+  const parseSchema = (input: string | Uint8Array): unknown => {
+    const text = decodeText(input);
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      throw new ParseError(`the input is not valid JSON: ${(error as Error).message}`);
+    }
+    if (exceedsDepthLimit(value)) throw new ParseError(depthLimitMessage, [], { limit: "nesting-depth" });
+    checkJsonText(text);
+    const rootKey = rootKeyOf(value, allowed);
+    if (!passes(documentValidators(rootKey).failFast, value)) {
+      const failures = collectSelected(documentValidators(rootKey).full, value);
+      throw new ParseError(`the ${rootKey} document is not valid at ${failures.length} fault(s)`, failures);
+    }
+    return value;
+  };
+  // The YAML parse gets all the bytes, so that the indentation and the line and column of an error stay as the target
+  // has them, as in parseTarget.
+  return (
+    bytes[start] === 0x7b ? parseSchema(bytes.subarray(start)) : parseSchema(yamlToJson(bytes))
+  ) as OscalDocument;
 }
 
 /** The four outcomes of a resolver call (D3). */
@@ -314,16 +373,28 @@ function checkHashes(rlink: Record<string, unknown>, uri: string, bytes: Uint8Ar
   }
 }
 
-interface ResolutionContext {
+export interface ResolutionContext {
   readonly resolver: Resolver;
   readonly baseUri: string | undefined;
   /** The earlier import index to its target, for one call of `resolveImport` (REF-013). */
   readonly earlier: Map<number, Promise<ResolvedTarget>>;
+  /** Runs with each URI directly before the resolver call (PRR-042). */
+  readonly beforeRequest: (uri: string) => void;
+  /** When true, the target gets the schema check only. */
+  readonly schemaOnly: boolean;
 }
 
-/** Parses the bytes of a target and returns the target and its base URI (REF-009, REF-010). */
-function targetOf(bytes: Uint8Array, baseUri: string | undefined, allowed: readonly string[]): ResolvedTarget {
-  return { document: parseTarget(bytes, allowed), baseUri };
+/** Parses the bytes of a target and returns the target, its base URI, and the request and retrieval URIs (REF-009, REF-010). */
+function targetOf(
+  bytes: Uint8Array,
+  baseUri: string | undefined,
+  allowed: readonly string[],
+  context: ResolutionContext,
+  retrievalUri: string | undefined,
+  requestUri: string | undefined,
+): ImportedTarget {
+  const document = context.schemaOnly ? parseTargetSchemaOnly(bytes, allowed) : parseTarget(bytes, allowed);
+  return { document, baseUri, retrievalUri, requestUri };
 }
 
 /** Reads the first candidate of a resource (REF-006 to REF-008). */
@@ -333,19 +404,20 @@ async function readResource(
   baseUri: string | undefined,
   allowed: readonly string[],
   context: ResolutionContext,
-): Promise<ResolvedTarget> {
+): Promise<ImportedTarget> {
   const candidates = candidatesOf(resource);
   if (candidates.length === 0) {
     throw new ReferenceResolutionError(`the resource ${uuid} has no JSON or YAML content`);
   }
   const candidate = candidates[0];
   if (candidate.kind === "base64") {
-    return targetOf(decodeBase64(uuid, candidate.value), baseUri, allowed);
+    return targetOf(decodeBase64(uuid, candidate.value), baseUri, allowed, context, undefined, undefined);
   }
   const uri = resolveHref(baseUri, candidate.href);
+  context.beforeRequest(uri);
   const { bytes, retrievalUri } = await readUri(context.resolver, uri);
   checkHashes(candidate.rlink, uri, bytes);
-  return targetOf(bytes, retrievalUri, allowed);
+  return targetOf(bytes, retrievalUri, allowed, context, retrievalUri, uri);
 }
 
 /** Finds a fragment resource and reads it (REF-005, REF-013). */
@@ -356,7 +428,7 @@ async function resolveFragment(
   index: number | undefined,
   href: string,
   context: ResolutionContext,
-): Promise<ResolvedTarget> {
+): Promise<ImportedTarget> {
   const uuid = href.slice(1);
   const local = findResource(document, uuid);
   if (local !== undefined) return readResource(local, uuid, context.baseUri, row.allowed, context);
@@ -399,11 +471,12 @@ async function resolveImportHref(
   index: number | undefined,
   href: string,
   context: ResolutionContext,
-): Promise<ResolvedTarget> {
+): Promise<ImportedTarget> {
   if (href.startsWith("#")) return resolveFragment(document, rootKey, row, index, href, context);
   const uri = resolveHref(context.baseUri, href);
+  context.beforeRequest(uri);
   const { bytes, retrievalUri } = await readUri(context.resolver, uri);
-  return targetOf(bytes, retrievalUri, row.allowed);
+  return targetOf(bytes, retrievalUri, row.allowed, context, retrievalUri, uri);
 }
 
 /**
@@ -427,7 +500,36 @@ export async function resolveImport(
   if (found === undefined) {
     throw new AccessError(rootKey, `${reference} names no import reference of the ${rootKey} document`);
   }
-  const context: ResolutionContext = { resolver, baseUri: base, earlier: new Map() };
+  const context: ResolutionContext = {
+    resolver,
+    baseUri: base,
+    earlier: new Map(),
+    beforeRequest: () => {},
+    schemaOnly: false,
+  };
+  const target = await resolveImportHref(document, rootKey, found.row, found.index, found.href, context);
+  return { document: target.document, baseUri: target.baseUri };
+}
+
+/**
+ * Resolves one import of a profile for profile resolution (D4 of implement-profile-resolution). `baseUri` is already
+ * checked. The function calls `beforeRequest` with each URI directly before the resolver call, and it returns the
+ * request and retrieval URIs. The target gets the schema check only, as the corpus runner does.
+ */
+export async function resolveImportTarget(
+  document: OscalDocument,
+  reference: string,
+  baseUri: string | undefined,
+  resolver: Resolver,
+  beforeRequest: (uri: string) => void,
+): Promise<ImportedTarget> {
+  const rootKey = documentRootKey(document);
+  if (typeof reference !== "string") throw new TypeError("the reference is not a string");
+  const found = findImport(document, rootKey, reference);
+  if (found === undefined) {
+    throw new AccessError(rootKey, `${reference} names no import reference of the ${rootKey} document`);
+  }
+  const context: ResolutionContext = { resolver, baseUri, earlier: new Map(), beforeRequest, schemaOnly: true };
   return resolveImportHref(document, rootKey, found.row, found.index, found.href, context);
 }
 
@@ -482,6 +584,12 @@ export async function resolveDocumentLink(
     pattern: documentLinkPattern,
     allowed: ["system-security-plan"],
   };
-  const context: ResolutionContext = { resolver, baseUri: base, earlier: new Map() };
+  const context: ResolutionContext = {
+    resolver,
+    baseUri: base,
+    earlier: new Map(),
+    beforeRequest: () => {},
+    schemaOnly: false,
+  };
   return resolveImportHref(document, rootKey, row, undefined, found.href, context);
 }

@@ -63,7 +63,8 @@ function conforming(c: Case): Adapter {
     parseTyped: () => (c.operation === "parse-typed" ? fail() : {}),
     parseFile: () => (c.operation === "parse-file" ? fail() : marker),
     parseYamlFile: () => (c.operation === "yaml-parse-file" ? fail() : marker),
-    serialize: (document) => (document === marker ? expectedJson() : "{}"),
+    serialize: (document) =>
+      document === marker ? expectedJson() : c.operation === "resolve-profile" ? JSON.stringify(document) : "{}",
     isValid: () => c.operation !== "parse",
     validateElement: () =>
       throwing
@@ -96,6 +97,12 @@ function conforming(c: Case): Adapter {
       for (const uri of c["expected-requests"] ?? []) await resolver(uri);
       if (throwing) fail();
       return { document: marker, baseUri: c["expected-base-uri"] ?? undefined };
+    },
+    resolveProfile: async (_document, _baseUri, resolver, _timestamp) => {
+      const call = resolver as (uri: string) => unknown;
+      for (const uri of c["expected-requests"] ?? []) await call(uri);
+      if (throwing) fail();
+      return { catalog: JSON.parse(expectedJson()) };
     },
     resolverError: (category, uri) => new FakeError(category, 1, `the resolver reports ${category} for ${uri}`),
     category: (error) => (error as FakeError).category,
@@ -506,6 +513,37 @@ const changes: Array<[string, Case, (a: Adapter, c: Case) => Partial<Adapter>]> 
     },
   ],
   [
+    "resolve-profile: one request fewer",
+    byId("resolve-profile/basic"),
+    (a, c) => {
+      const first = (c["expected-requests"] as string[])[0];
+      return {
+        resolveProfile: (document, baseUri, resolver, timestamp) =>
+          a.resolveProfile(
+            document,
+            baseUri,
+            (uri: string) =>
+              uri === first
+                ? { bytes: new Uint8Array(), retrievalUri: uri }
+                : (resolver as (uri: string) => unknown)(uri),
+            timestamp,
+          ),
+      };
+    },
+  ],
+  [
+    "resolve-profile: another catalog",
+    byId("resolve-profile/basic"),
+    (a) => ({
+      resolveProfile: async (document, baseUri, resolver, timestamp) => {
+        const result = (await a.resolveProfile(document, baseUri, resolver, timestamp)) as {
+          catalog: { metadata: { title: string } };
+        };
+        return { catalog: { ...result.catalog, metadata: { ...result.catalog.metadata, title: "another" } } };
+      },
+    }),
+  ],
+  [
     "resolve-import: the requests in another order",
     byId("resolve-import/component-definition-fragment-in-earlier-import"),
     (a, c) => {
@@ -669,14 +707,11 @@ test("the runner skips a case with yaml false, because the binding offers YAML, 
   assert.equal(unofferedReason(byId("resolve-import/yaml-target")), undefined);
   assert.equal(unofferedReason(byId("resolve-import/absolute-href")), undefined);
 });
-test("each of the two remaining operations is pending, and no other operation is", async () => {
-  const operations = ["resolve-profile", "check-remote-constraints"];
-  for (const operation of operations) {
-    const c = firstOf(operation, (x) => x.yaml !== false);
-    assert.equal(isPendingCase(c), true, operation);
-    await assert.rejects(() => runCase(conforming(c), corpus.dir, c), /unknown operation/, operation);
-  }
-  assert.deepEqual([...new Set(corpus.cases.filter(isPendingCase).map((c) => c.operation))].sort(), operations.sort());
+test("each of the remaining operations is pending, and no other operation is", async () => {
+  const c = firstOf("check-remote-constraints", (x) => x.yaml !== false);
+  assert.equal(isPendingCase(c), true);
+  await assert.rejects(() => runCase(conforming(c), corpus.dir, c), /unknown operation/);
+  assert.deepEqual([...new Set(corpus.cases.filter(isPendingCase).map((c) => c.operation))], ["check-remote-constraints"]);
 });
 test("the facade case of the bytes input form gives raw bytes to the facade", async () => {
   const c = byId("facade/profile");

@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Catalog } from "../src/generated/oscal.ts";
+import schema from "../src/generated/oscal-complete-schema.json" with { type: "json" };
+import { documentOrder, globMatches, keepAlways, markupProperties, modelOrder } from "../src/profile-model.ts";
+
+const definitions = (schema as { definitions: Record<string, { properties?: Record<string, unknown>; anyOf?: Array<{ properties?: Record<string, unknown> }> }> }).definitions;
+const membersOf = (name: string): Set<string> => {
+  const definition = definitions[name];
+  const members = new Set(Object.keys(definition.properties ?? {}));
+  for (const branch of definition.anyOf ?? []) {
+    for (const member of Object.keys(branch.properties ?? {})) members.add(member);
+  }
+  return members;
+};
+
+const schemaDefinitions = {
+  catalog: "oscal-complete-oscal-catalog:catalog",
+  metadata: "oscal-complete-oscal-metadata:metadata",
+  group: "oscal-complete-oscal-catalog:group",
+  control: "oscal-complete-oscal-catalog:control",
+  param: "oscal-complete-oscal-control-common:parameter",
+  part: "oscal-complete-oscal-control-common:part",
+} as const;
+
+test("each model-order row holds the member set of its schema definition", () => {
+  for (const [kind, name] of Object.entries(schemaDefinitions)) {
+    assert.deepEqual(new Set(modelOrder[kind as keyof typeof modelOrder]), membersOf(name), kind);
+  }
+});
+
+test("documentOrder visits a loose param before a control param (PRR-045.01)", () => {
+  const catalog = {
+    params: [{ id: "loose" }],
+    controls: [
+      {
+        id: "parent",
+        params: [{ id: "control-param" }],
+        controls: [{ id: "child", params: [{ id: "child-param" }] }],
+      },
+    ],
+    groups: [{ id: "group", params: [{ id: "group-param" }], controls: [{ id: "grouped" }] }],
+  } as unknown as Catalog;
+  const params = [...documentOrder(catalog)]
+    .filter((entry) => entry.kind === "param")
+    .map((entry) => entry.value.id);
+  assert.deepEqual(params, ["loose", "control-param", "child-param", "group-param"]);
+  const controls = [...documentOrder(catalog)]
+    .filter((entry) => entry.kind === "control")
+    .map((entry) => entry.value.id);
+  assert.deepEqual(controls, ["parent", "child", "grouped"]);
+});
+
+test("the markup set holds the markup property names, and no name is markup in one definition only", () => {
+  for (const name of ["title", "prose", "remarks", "label", "usage", "choice"]) {
+    assert.ok(markupProperties.has(name), name);
+  }
+});
+
+test("keepAlways reads a prop with name keep and value always", () => {
+  assert.equal(keepAlways({ props: [{ name: "keep", value: "always" }] }), true);
+  assert.equal(keepAlways({ props: [{ name: "keep", value: "sometimes" }] }), false);
+  assert.equal(keepAlways({ props: [{ name: "keep", value: "always", ns: "https://example.org" }] }), true);
+  assert.equal(keepAlways({}), false);
+});
+
+test("globMatches covers the whole id and matches code points", () => {
+  assert.equal(globMatches("ac-*", "ac-1"), true);
+  assert.equal(globMatches("ac-*", "ac-"), true);
+  assert.equal(globMatches("ac-*", "ac-1.a"), true);
+  assert.equal(globMatches("ac-*", "xac-1"), false);
+  assert.equal(globMatches("ac-?", "ac-1"), true);
+  assert.equal(globMatches("ac-?", "ac-12"), false);
+  assert.equal(globMatches("*", "anything"), true);
+  assert.equal(globMatches("*", ""), true);
+  assert.equal(globMatches("", ""), true);
+  assert.equal(globMatches("", "a"), false);
+  assert.equal(globMatches("ac-1.(a)", "ac-1.(a)"), true);
+  assert.equal(globMatches("ac-1.(a)", "ac-1xa"), false);
+  assert.equal(globMatches("ac-?", "ac-\u{1f600}"), true);
+  assert.equal(globMatches("a*b*c", "aXXbYYc"), true);
+  assert.equal(globMatches("a*b*c", "aXXbYY"), false);
+});

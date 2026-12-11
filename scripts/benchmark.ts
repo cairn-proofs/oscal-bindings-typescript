@@ -27,6 +27,7 @@
  * compare a time only to a run from the same machine. The allocation numbers do not move with the machine.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -37,6 +38,7 @@ import vm from "node:vm";
 import { OscalError } from "../src/errors.ts";
 import { parse, parseCatalog } from "../src/parse.ts";
 import { serialize } from "../src/serialize.ts";
+import { resolveProfile } from "../src/profile-resolution.ts";
 import type { OscalDocument } from "../src/generated/oscal.ts";
 import { artifactPaths, ensureSpecArtifact, SPEC_ARTIFACT_VERSION } from "./spec-artifact.ts";
 
@@ -63,7 +65,7 @@ const INVALID = [
   "many-failures",
 ] as const;
 
-type Group = "Parse, valid input" | "Serialize, valid input" | "Parse, invalid input";
+type Group = "Parse, valid input" | "Serialize, valid input" | "Parse, invalid input" | "Resolve profile";
 
 export interface Result {
   /** Stable key of the case, used to match a run against a baseline. */
@@ -145,6 +147,35 @@ function measure(op: () => unknown, s: Settings): Pick<Result, "medianUs" | "rsd
   return { medianUs: median(times), rsdPct: (Math.sqrt(variance) / mean) * 100, allocatedBytes: median(allocations) };
 }
 
+/** Time and allocation of an asynchronous `op`. */
+async function measureAsync(
+  op: () => Promise<unknown>,
+  s: Settings,
+): Promise<Pick<Result, "medianUs" | "rsdPct" | "allocatedBytes">> {
+  let iterations = 0;
+  const warmStart = now();
+  while (now() - warmStart < s.warmupMs * 1e3) {
+    sink = await op();
+    iterations++;
+  }
+  const perOpUs = (now() - warmStart) / iterations;
+  const batch = Math.max(1, Math.ceil((s.sampleMs * 1e3) / perOpUs));
+
+  const times: number[] = [];
+  const allocations: number[] = [];
+  for (let i = 0; i < s.samples; i++) {
+    gc();
+    const allocatedBefore = allocatedNow();
+    const start = now();
+    for (let j = 0; j < batch; j++) sink = await op();
+    const elapsed = now() - start;
+    allocations.push((allocatedNow() - allocatedBefore) / batch);
+    times.push(elapsed / batch);
+  }
+  const mean = times.reduce((a, b) => a + b, 0) / times.length;
+  const variance = times.reduce((a, b) => a + (b - mean) ** 2, 0) / times.length;
+  return { medianUs: median(times), rsdPct: (Math.sqrt(variance) / mean) * 100, allocatedBytes: median(allocations) };
+}
 /**
  * Heap bytes that one result of `op` keeps alive. One trial of a small document is below the noise of the heap
  * counter, so the number is the median of several trials that each keep many results.
@@ -189,6 +220,33 @@ function expectThrowsOscalError(label: string, op: () => unknown): void {
     fail(`${label} threw ${String(error)}, not an OscalError`);
   }
   fail(`${label} did not throw`);
+}
+
+/** The NIST SP 800-53 rev5 catalog of usnistgov/oscal-content, at the commit that the corpus profile names. */
+const NIST_BASE =
+  "https://raw.githubusercontent.com/usnistgov/oscal-content/78650f02ad9321bb7b817846f8fbd4f2bcd620de/nist.gov/SP800-53/rev5/json";
+const NIST_CATALOG_URL = `${NIST_BASE}/NIST_SP-800-53_rev5_catalog.json`;
+const NIST_CATALOG_SHA256 = "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062";
+const NIST_CATALOG_CACHE = path.resolve(".cache/nist-oscal-content", "NIST_SP-800-53_rev5_catalog.json");
+
+/**
+ * The bytes of the full NIST catalog (10 MB). The first run downloads the file into the cache. Each run checks the
+ * sha256, so each run measures the same bytes. The file is not in the repository.
+ */
+async function ensureNistCatalog(): Promise<Uint8Array> {
+  const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  if (fs.existsSync(NIST_CATALOG_CACHE)) {
+    const cached = new Uint8Array(fs.readFileSync(NIST_CATALOG_CACHE));
+    if (sha256(cached) === NIST_CATALOG_SHA256) return cached;
+    fs.rmSync(NIST_CATALOG_CACHE);
+  }
+  const response = await fetch(NIST_CATALOG_URL);
+  if (!response.ok) fail(`the NIST catalog download gave HTTP ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (sha256(bytes) !== NIST_CATALOG_SHA256) fail("the downloaded NIST catalog does not match its sha256");
+  fs.mkdirSync(path.dirname(NIST_CATALOG_CACHE), { recursive: true });
+  fs.writeFileSync(NIST_CATALOG_CACHE, bytes);
+  return bytes;
 }
 
 async function buildCases(): Promise<Case[]> {
@@ -254,6 +312,45 @@ async function buildCases(): Promise<Case[]> {
     op: () => tryParse(() => parse(tooDeep)),
     check: () => expectThrowsOscalError("over-depth-limit", () => parse(tooDeep)),
   });
+
+  // The NIST example of the corpus (D17). The profile is the corpus document. The first row resolves it against the
+  // full NIST catalog. The second row uses a small stand-in catalog with no control, which shows the fixed cost.
+  const nistProfile = `${NIST_BASE}/NIST_SP-800-53_rev5_LOW-baseline_profile.json`;
+  const nistInput = fs.readFileSync(
+    path.join(documents, "resolution", "profile-nist-sp800-53-rev5-low-baseline.json"),
+    "utf8",
+  );
+  const nistProfileDocument = parse(nistInput);
+  const nistCatalogBytes = await ensureNistCatalog();
+  const standInCatalog = new Uint8Array(fs.readFileSync(path.join(documents, "valid", "catalog.json")));
+  const resolveNist = (catalog: Uint8Array) => () =>
+    resolveProfile(nistProfileDocument, {
+      baseUri: nistProfile,
+      timestamp: "2026-01-02T00:00:00Z",
+      resolver: (uri) => {
+        if (uri !== NIST_CATALOG_URL) throw new Error(`the benchmark resolver got ${uri}`);
+        return { bytes: catalog, retrievalUri: uri };
+      },
+    });
+  const resolveCases: Array<[string, Uint8Array, boolean]> = [
+    ["nist-rev5-low-baseline", nistCatalogBytes, true],
+    ["nist-rev5-low-baseline (stand-in catalog, no control)", standInCatalog, false],
+  ];
+  for (const [name, catalog, mustHoldControls] of resolveCases) {
+    const op = resolveNist(catalog);
+    cases.push({
+      group: "Resolve profile",
+      name,
+      bytes: catalog.byteLength,
+      op,
+      check: async () => {
+        const result = await op();
+        if (!("catalog" in result)) fail("resolveProfile gave no catalog");
+        const held = JSON.stringify(result.catalog).includes('"id":"ac-1"');
+        if (held !== mustHoldControls) fail(`${name}: the result ${held ? "holds" : "holds no"} control ac-1`);
+      },
+    });
+  }
   return cases;
 }
 
@@ -332,10 +429,11 @@ export function renderMarkdown(report: Report, baseline?: Report, threshold = 10
         `spread (±%) of both runs together. An allocation change is bold when it is over ${ALLOCATION_LIMIT_PCT}%.`,
     );
   }
-  for (const group of ["Parse, valid input", "Serialize, valid input", "Parse, invalid input"] as const) {
+  for (const group of ["Parse, valid input", "Serialize, valid input", "Parse, invalid input", "Resolve profile"] as const) {
     const rows = report.results.filter((r) => r.group === group);
     const hasRetained = rows.some((r) => r.retainedBytes !== undefined);
-    const header = ["Case", "Size", "Median", "Ops/s", ...(group === "Parse, invalid input" ? [] : ["Throughput"]), "±%", "Allocated/op"];
+    const noThroughput = group === "Parse, invalid input" || group === "Resolve profile";
+    const header = ["Case", "Size", "Median", "Ops/s", ...(noThroughput ? [] : ["Throughput"]), "±%", "Allocated/op"];
     if (hasRetained) header.push("Retained/doc");
     if (baseline) header.push("Δ time", "Δ allocated");
     out.push("", `### ${group}`, "", `| ${header.join(" | ")} |`, `|${header.map((_, i) => (i === 0 ? "---" : "---:")).join("|")}|`);
@@ -346,7 +444,7 @@ export function renderMarkdown(report: Report, baseline?: Report, threshold = 10
         fmtBytes(r.bytes),
         fmtTime(r.medianUs),
         fmtOps(r.medianUs),
-        ...(group === "Parse, invalid input" ? [] : [fmtRate(r)]),
+        ...(noThroughput ? [] : [fmtRate(r)]),
         r.rsdPct.toFixed(1),
         fmtBytes(r.allocatedBytes),
       ];
@@ -386,11 +484,14 @@ export async function runBenchmark(quick: boolean): Promise<Report> {
   // Cold start must come first. Every later call finds the validators already compiled.
   const coldStartMs = await coldStart();
   const cases = await buildCases();
-  for (const c of cases) c.check();
+  for (const c of cases) await c.check();
 
   const results: Result[] = [];
   for (const c of cases) {
-    const m = measure(c.op, settings);
+    const m =
+      c.group === "Resolve profile"
+        ? await measureAsync(c.op as () => Promise<unknown>, settings)
+        : measure(c.op, settings);
     results.push({
       id: `${c.group}/${c.name}`,
       group: c.group,

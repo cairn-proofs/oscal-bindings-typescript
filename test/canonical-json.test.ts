@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { canonicalJson } from "../src/canonical-json.ts";
 import { artifactPaths, ensureSpecArtifact } from "../scripts/spec-artifact.ts";
 import { canonicalize, normalizeDatetime } from "./support/canonical-json.ts";
 
@@ -105,4 +106,21 @@ for (const file of fs.readdirSync(expectedDir).sort()) {
     const bytes = fs.readFileSync(path.join(expectedDir, file));
     assert.equal(Buffer.from(canonicalize(bytes.toString("utf8")), "utf8").equals(bytes), true);
   });
+  test(`canonicalJson of expected/${file} equals canonicalize`, () => {
+    const text = fs.readFileSync(path.join(expectedDir, file), "utf8");
+    assert.equal(canonicalJson(JSON.parse(text)), canonicalize(text));
+  });
 }
+
+test("canonicalJson normalizes datetime keys", () => {
+  assert.equal(
+    canonicalJson({ published: "2024-01-02T03:04:05.120000+00:00", "last-modified": "2024-01-02T03:04:05Z" }),
+    '{"last-modified":"2024-01-02T03:04:05Z","published":"2024-01-02T03:04:05.12Z"}',
+  );
+});
+
+test("canonicalJson rejects values with no JSON form", () => {
+  assert.throws(() => canonicalJson(Number.NaN), TypeError);
+  assert.throws(() => canonicalJson(Number.POSITIVE_INFINITY), TypeError);
+  assert.throws(() => canonicalJson(undefined), TypeError);
+});
