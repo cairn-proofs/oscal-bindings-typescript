@@ -13,6 +13,7 @@ import type {
   HashAlgorithm,
   OscalDocument,
 } from "./generated/oscal.ts";
+import { uuidV5 } from "./uuid.ts";
 import { validateElement } from "./validate-element.ts";
 import { rootKeys } from "./validators.ts";
 
@@ -42,25 +43,12 @@ function validated<T>(elementType: string, element: Record<string, unknown>): T 
   return element as T;
 }
 
-/** The UUID version 5 of a key in `KEY_NAMESPACE`, as RFC 9562, Section 5.5 states. The text is lowercase. */
-function uuidFromKey(key: string): string {
-  const digest = createHash("sha1")
-    .update(Buffer.from(KEY_NAMESPACE.replaceAll("-", ""), "hex"))
-    .update(key, "utf8")
-    .digest();
-  const bytes = digest.subarray(0, 16);
-  bytes[6] = (bytes[6] & 0x0f) | 0x50;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString("hex");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
-}
-
 /** Gives the `uuid` of a resource: from the key, from the caller, or a new one (BMB-003, BMB-004). */
 function resourceUuid(options: ResourceOptions): string {
   const { key, uuid } = options;
   if (key !== undefined && uuid !== undefined) throw new BuilderError("a key and a uuid are both given");
   if (key === "") throw new BuilderError("the key is empty");
-  if (key !== undefined) return uuidFromKey(key);
+  if (key !== undefined) return uuidV5(KEY_NAMESPACE, key);
   return uuid ?? randomUUID();
 }
 

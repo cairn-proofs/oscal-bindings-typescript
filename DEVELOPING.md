@@ -26,6 +26,9 @@ To move the pin:
    `--results tmp/corpus-results.json` to the checker.
 6. Check the import table and the document-link row of `src/reference.ts` against the descriptions and the `doc()` calls
    of the metaschema of the new release (D6 of `implement-reference-resolution`).
+7. Check the model-order table of `src/profile-model.ts` against the assemblies of
+   `oscal_catalog_metaschema_RESOLVED.xml` and `oscal_control-common_metaschema_RESOLVED.xml` of the new release (D10
+   of `implement-profile-resolution`).
 
 The hook `.githooks/pre-commit` runs the binding checker and `openspec validate --all --strict` before each commit. A
 fresh clone has the hook off. To turn it on, run `git config core.hooksPath .githooks`. The binding checker needs
@@ -48,12 +51,12 @@ the check gate.
   The cases of parsing, the `round-trip` cases, the `yaml-parse`, `yaml-parse-file` and `yaml-round-trip` cases, the
   `element/*` cases, the `element-types` case, the `facade` cases, the `assessment-period` cases, and the `build-hash`,
   `build-rlink`, and `build-resource` cases pass, except the cases that `expected-failures.json` lists.
-  The `resolve-import`, `resolve-link` and `resolve-document-link` cases pass too.
+  The `resolve-import`, `resolve-link`, `resolve-document-link` and `resolve-profile` cases pass too.
   The runner skips `yaml-parse-typed`. The binding offers no typed YAML parser, and the corpus README tells a binding
   to skip the operation when YAML is optional for its typed parsers (YML-007).
   The runner also skips each case with `yaml` set to `false`, because the binding offers YAML.
-  The two operations `resolve-profile` and `check-remote-constraints` are pending. The binding has no code for them, so
-  the conformance test reports each of their cases as not run, with the owner issue as the reason.
+  The operation `check-remote-constraints` is pending. The binding has no code for it, so the conformance test reports
+  each of its cases as not run, with the owner issue as the reason.
   `expected-failures.json` lists each of these cases. The issue that implements an operation removes it from
   `PENDING_OPERATIONS` in `test/support/runner.ts` and removes its entries from the list.
   When `OSCAL_CORPUS_RESULTS` names a file, the conformance test writes the arrays `failed` and `expected` to that

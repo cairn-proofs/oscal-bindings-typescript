@@ -20,6 +20,7 @@ import {
 } from "../src/v1/index.ts";
 import type { OscalDocument } from "../src/generated/oscal.ts";
 import { parseTarget } from "../src/parse.ts";
+import { resolveImportTarget } from "../src/reference.ts";
 
 const metadata = {
   title: "t",
@@ -666,6 +667,68 @@ test("REF-003.03 a relative href with no base URI is a reference error", async (
     resolveImport(document, importHref, { resolver: noResolver }),
     (error: unknown) => error instanceof ReferenceResolutionError,
   );
+});
+
+test("resolveImportTarget gives the request URI and the retrieval URI", async () => {
+  const document = profileWith([{ href: "https://example.org/c.json" }]);
+  const seen: string[] = [];
+  const result = await resolveImportTarget(document, importHref, baseUri, (uri) => {
+    seen.push(uri);
+    return { bytes: catalogBytes, retrievalUri: "https://cdn.example.org/c.json" };
+  }, (uri) => seen.push(`before ${uri}`));
+  assert.deepEqual(seen, ["before https://example.org/c.json", "https://example.org/c.json"]);
+  assert.equal(result.requestUri, "https://example.org/c.json");
+  assert.equal(result.retrievalUri, "https://cdn.example.org/c.json");
+  assert.equal(result.baseUri, "https://cdn.example.org/c.json");
+});
+
+test("resolveImportTarget gives undefined for both URIs of a base64 target", async () => {
+  const document = profileWith(
+    [{ href: "#r" }],
+    [{ uuid: "r", base64: { value: Buffer.from(catalogJson).toString("base64") } }],
+  );
+  const result = await resolveImportTarget(document, importHref, baseUri, noResolver, () => {});
+  assert.equal(result.requestUri, undefined);
+  assert.equal(result.retrievalUri, undefined);
+  assert.equal(result.baseUri, baseUri);
+});
+
+test("resolveImportTarget calls no resolver when beforeRequest throws", async () => {
+  const document = profileWith([{ href: "https://example.org/c.json" }]);
+  const failure = new Error("stop");
+  await assert.rejects(
+    resolveImportTarget(document, importHref, baseUri, noResolver, () => {
+      throw failure;
+    }),
+    (error: unknown) => error === failure,
+  );
+});
+
+test("resolveImportTarget parses an import with the schema check only", async () => {
+  const constrained = {
+    catalog: {
+      uuid,
+      metadata,
+      "back-matter": {
+        resources: [
+          {
+            uuid: "00000000-0000-4000-8000-000000000002",
+            rlinks: [
+              {
+                href: "https://example.org/r",
+                hashes: [{ algorithm: "SHA-256", value: "a" }],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(constrained));
+  assert.throws(() => parseTarget(bytes, ["catalog"]), (error: unknown) => error instanceof ParseError);
+  const document = profileWith([{ href: "https://example.org/c.json" }]);
+  const result = await resolveImportTarget(document, importHref, baseUri, answers(bytes), () => {});
+  assert.deepEqual(result.document, constrained);
 });
 
 test("REF-004.03 a profile import accepts a profile", async () => {

@@ -98,6 +98,7 @@ test("each operation that the notes name exists", async () => {
     "ParseError",
     "NotFoundError",
     "ReadError",
+    "resolveProfile",
   ];
   const section = notes.slice(notes.indexOf(SECTION));
   for (const name of names) {

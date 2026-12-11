@@ -37,6 +37,7 @@ import vm from "node:vm";
 import { OscalError } from "../src/errors.ts";
 import { parse, parseCatalog } from "../src/parse.ts";
 import { serialize } from "../src/serialize.ts";
+import { resolveProfile } from "../src/profile-resolution.ts";
 import type { OscalDocument } from "../src/generated/oscal.ts";
 import { artifactPaths, ensureSpecArtifact, SPEC_ARTIFACT_VERSION } from "./spec-artifact.ts";
 
@@ -63,7 +64,7 @@ const INVALID = [
   "many-failures",
 ] as const;
 
-type Group = "Parse, valid input" | "Serialize, valid input" | "Parse, invalid input";
+type Group = "Parse, valid input" | "Serialize, valid input" | "Parse, invalid input" | "Resolve profile";
 
 export interface Result {
   /** Stable key of the case, used to match a run against a baseline. */
@@ -145,6 +146,35 @@ function measure(op: () => unknown, s: Settings): Pick<Result, "medianUs" | "rsd
   return { medianUs: median(times), rsdPct: (Math.sqrt(variance) / mean) * 100, allocatedBytes: median(allocations) };
 }
 
+/** Time and allocation of an asynchronous `op`. */
+async function measureAsync(
+  op: () => Promise<unknown>,
+  s: Settings,
+): Promise<Pick<Result, "medianUs" | "rsdPct" | "allocatedBytes">> {
+  let iterations = 0;
+  const warmStart = now();
+  while (now() - warmStart < s.warmupMs * 1e3) {
+    sink = await op();
+    iterations++;
+  }
+  const perOpUs = (now() - warmStart) / iterations;
+  const batch = Math.max(1, Math.ceil((s.sampleMs * 1e3) / perOpUs));
+
+  const times: number[] = [];
+  const allocations: number[] = [];
+  for (let i = 0; i < s.samples; i++) {
+    gc();
+    const allocatedBefore = allocatedNow();
+    const start = now();
+    for (let j = 0; j < batch; j++) sink = await op();
+    const elapsed = now() - start;
+    allocations.push((allocatedNow() - allocatedBefore) / batch);
+    times.push(elapsed / batch);
+  }
+  const mean = times.reduce((a, b) => a + b, 0) / times.length;
+  const variance = times.reduce((a, b) => a + (b - mean) ** 2, 0) / times.length;
+  return { medianUs: median(times), rsdPct: (Math.sqrt(variance) / mean) * 100, allocatedBytes: median(allocations) };
+}
 /**
  * Heap bytes that one result of `op` keeps alive. One trial of a small document is below the noise of the heap
  * counter, so the number is the median of several trials that each keep many results.
@@ -254,6 +284,37 @@ async function buildCases(): Promise<Case[]> {
     op: () => tryParse(() => parse(tooDeep)),
     check: () => expectThrowsOscalError("over-depth-limit", () => parse(tooDeep)),
   });
+
+  // The NIST example of the corpus (D17). The stand-in catalog has no control, so this is not a large resolution.
+  const nistBase =
+    "https://raw.githubusercontent.com/usnistgov/oscal-content/78650f02ad9321bb7b817846f8fbd4f2bcd620de/nist.gov/SP800-53/rev5/json";
+  const nistProfile = `${nistBase}/NIST_SP-800-53_rev5_LOW-baseline_profile.json`;
+  const nistCatalog = `${nistBase}/NIST_SP-800-53_rev5_catalog.json`;
+  const nistInput = fs.readFileSync(
+    path.join(documents, "resolution", "profile-nist-sp800-53-rev5-low-baseline.json"),
+    "utf8",
+  );
+  const nistProfileDocument = parse(nistInput);
+  const standInCatalog = new Uint8Array(fs.readFileSync(path.join(documents, "valid", "catalog.json")));
+  const resolveNist = () =>
+    resolveProfile(nistProfileDocument, {
+      baseUri: nistProfile,
+      timestamp: "2026-01-02T00:00:00Z",
+      resolver: (uri) => {
+        if (uri !== nistCatalog) throw new Error(`the benchmark resolver got ${uri}`);
+        return { bytes: standInCatalog, retrievalUri: uri };
+      },
+    });
+  cases.push({
+    group: "Resolve profile",
+    name: "nist-rev5-low-baseline",
+    bytes: Buffer.byteLength(nistInput),
+    op: resolveNist,
+    check: async () => {
+      const result = await resolveNist();
+      if (!("catalog" in result)) fail("resolveProfile gave no catalog");
+    },
+  });
   return cases;
 }
 
@@ -332,10 +393,11 @@ export function renderMarkdown(report: Report, baseline?: Report, threshold = 10
         `spread (±%) of both runs together. An allocation change is bold when it is over ${ALLOCATION_LIMIT_PCT}%.`,
     );
   }
-  for (const group of ["Parse, valid input", "Serialize, valid input", "Parse, invalid input"] as const) {
+  for (const group of ["Parse, valid input", "Serialize, valid input", "Parse, invalid input", "Resolve profile"] as const) {
     const rows = report.results.filter((r) => r.group === group);
     const hasRetained = rows.some((r) => r.retainedBytes !== undefined);
-    const header = ["Case", "Size", "Median", "Ops/s", ...(group === "Parse, invalid input" ? [] : ["Throughput"]), "±%", "Allocated/op"];
+    const noThroughput = group === "Parse, invalid input" || group === "Resolve profile";
+    const header = ["Case", "Size", "Median", "Ops/s", ...(noThroughput ? [] : ["Throughput"]), "±%", "Allocated/op"];
     if (hasRetained) header.push("Retained/doc");
     if (baseline) header.push("Δ time", "Δ allocated");
     out.push("", `### ${group}`, "", `| ${header.join(" | ")} |`, `|${header.map((_, i) => (i === 0 ? "---" : "---:")).join("|")}|`);
@@ -346,7 +408,7 @@ export function renderMarkdown(report: Report, baseline?: Report, threshold = 10
         fmtBytes(r.bytes),
         fmtTime(r.medianUs),
         fmtOps(r.medianUs),
-        ...(group === "Parse, invalid input" ? [] : [fmtRate(r)]),
+        ...(noThroughput ? [] : [fmtRate(r)]),
         r.rsdPct.toFixed(1),
         fmtBytes(r.allocatedBytes),
       ];
@@ -386,11 +448,14 @@ export async function runBenchmark(quick: boolean): Promise<Report> {
   // Cold start must come first. Every later call finds the validators already compiled.
   const coldStartMs = await coldStart();
   const cases = await buildCases();
-  for (const c of cases) c.check();
+  for (const c of cases) await c.check();
 
   const results: Result[] = [];
   for (const c of cases) {
-    const m = measure(c.op, settings);
+    const m =
+      c.group === "Resolve profile"
+        ? await measureAsync(c.op as () => Promise<unknown>, settings)
+        : measure(c.op, settings);
     results.push({
       id: `${c.group}/${c.name}`,
       group: c.group,

@@ -180,7 +180,6 @@ function checkFailureCount(adapter: Adapter, c: Case, error: unknown): void {
  * owner of the case as the reason, because runCase rejects an operation that it does not know.
  */
 export const PENDING_OPERATIONS: ReadonlySet<string> = new Set([
-  "resolve-profile",
   "check-remote-constraints",
 ]);
 /** True when runCase rejects the case, because its operation is pending. */
@@ -414,6 +413,19 @@ export async function runCase(adapter: Adapter, corpusDir: string, c: Case): Pro
       const input = inputOf(corpusDir, c);
       const error = await reports(adapter, c, category, () => adapter.parseYaml(input));
       checkFailureCount(adapter, c, error);
+      return;
+    }
+    case "resolve-profile": {
+      const document = adapter.parse(inputOf(corpusDir, c));
+      const { resolver, requests } = tableResolver(corpusDir, adapter, c);
+      const run = () => adapter.resolveProfile(document, c["base-uri"], resolver, c.timestamp as string);
+      if (category !== undefined) {
+        await reports(adapter, c, category, run);
+      } else {
+        const result = (await run()) as { catalog: unknown };
+        assertCanonicalEqual(corpusDir, c, adapter.serialize(result.catalog), "the resolved catalog");
+      }
+      assert.deepEqual(requests, c["expected-requests"] ?? [], `${c.id}: wrong resolver requests`);
       return;
     }
     case "resolve-import":

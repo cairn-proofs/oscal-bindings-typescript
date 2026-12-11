@@ -39,6 +39,7 @@ import {
 } from "../../src/parse.ts";
 import { serialize, serializeYaml } from "../../src/serialize.ts";
 import { resolveDocumentLink, resolveImport, resolveLink, type Resolver } from "../../src/reference.ts";
+import { resolveProfile } from "../../src/v1/index.ts";
 import type { ConstraintFailure } from "./runner.ts";
 import { supportedElementTypes, validateElement } from "../../src/validate-element.ts";
 
@@ -166,6 +167,13 @@ export interface Adapter {
     baseUri: string | undefined,
     resolver: (uri: string) => unknown,
   ): Promise<{ document: unknown; baseUri: string | undefined }>;
+  /** PRR-001: resolves a profile to a catalog document. */
+  resolveProfile(
+    document: unknown,
+    baseUri: string | undefined,
+    resolver: unknown,
+    timestamp: string,
+  ): Promise<unknown>;
   /** The `NotFoundError` or `ReadError` of a resolver table entry of a resolve case. */
   resolverError(category: "not-found" | "read-error", uri: string): unknown;
   /** The corpus category of an error that an operation threw. */
@@ -216,6 +224,8 @@ export const adapter: Adapter = {
   resolveLink: (document, reference) => resolveLink(document as OscalDocument, reference),
   resolveDocumentLink: (document, reference, baseUri, resolver) =>
     resolveDocumentLink(document as OscalDocument, reference, { baseUri, resolver: resolver as Resolver }),
+  resolveProfile: (document, baseUri, resolver, timestamp) =>
+    resolveProfile(document as OscalDocument, { baseUri, resolver: resolver as Resolver, timestamp }),
   resolverError: (category, uri) =>
     category === "not-found" ? new NotFoundError(uri) : new ReadError(uri, { cause: new Error("resolver failure") }),
   category: (error) => {

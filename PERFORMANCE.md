@@ -57,6 +57,17 @@ Node 26.13.0 on darwin arm64, Apple M4 Max. Spec artifact 0.9.0+oscal.1.2.3.
 | wrong-document-type (parseCatalog on a profile) | 1.8 KiB | 4.5 µs | 223,028 | 0.5 | 5.3 KiB |
 | over-depth-limit (300 levels) | 600 B | 11.0 µs | 90,549 | 0.9 | 34.2 KiB |
 
+### Resolve profile
+
+Node 26.13.0 on darwin arm64, Apple M4 Max. Spec artifact 0.11.0+oscal.1.2.3.
+
+| Case | Size | Median | Ops/s | ±% | Allocated/op |
+|---|---:|---:|---:|---:|---:|
+| nist-rev5-low-baseline | 7.1 KiB | 80.8 µs | 12,376 | 2.1 | 147.6 KiB |
+
+The resolver gives the corpus `catalog.json` as a stand-in for the NIST catalog. It includes no control, so this figure
+is not a resolution of the full NIST SP 800-53 catalog.
+
 ### First call and process memory
 
 | Measure | Value |
