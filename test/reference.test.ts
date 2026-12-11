@@ -381,6 +381,18 @@ test("REF-007 a strict base64 value decodes, and a value without padding or with
   }
 });
 
+test("REF-007 a long base64 value is checked without a stack overflow", async () => {
+  const padding = " ".repeat(8 * 1024 * 1024);
+  const long = Buffer.from(`{"catalog":{"uuid":"${uuid}","metadata":${JSON.stringify(metadata)}},"x":"${padding}"}`);
+  const value = long.toString("base64");
+  assert.ok(value.length > 10_000_000);
+  const document = profileWith([{ href: "#r" }], [{ uuid: "r", base64: { value } }]);
+  await assert.rejects(
+    resolveImport(document, importHref, { baseUri, resolver: noResolver }),
+    (error: unknown) => !(error instanceof RangeError) && error instanceof ParseError,
+  );
+});
+
 test("REF-006 a base64 object comes after the rlinks, and a YAML base64 object is a candidate", async () => {
   const base64 = Buffer.from(catalogJson).toString("base64");
   const document = profileWith(

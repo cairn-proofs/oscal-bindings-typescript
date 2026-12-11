@@ -271,12 +271,30 @@ function candidatesOf(resource: BackMatterResource): Candidate[] {
   return candidates;
 }
 
-const base64Pattern =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/;
+const base64Alphabet = /^[A-Za-z0-9+/]*$/;
+
+/** The last characters that a value with two pad characters, and a value with one, can end in (pad bits of zero). */
+const lastBeforeTwoPads = "AQgw";
+const lastBeforeOnePad = "AEIMQUYcgkosw048";
+
+/**
+ * Whether `value` is the strict RFC 4648, Section 4, base64 text, with its padding and with pad bits of zero. The check
+ * is a scan with no repeated group, so a long value cannot overflow the stack of the regular expression engine.
+ */
+function isStrictBase64(value: string): boolean {
+  if (value.length % 4 !== 0) return false;
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "=" && value.length - end < 2) end--;
+  if (!base64Alphabet.test(value.slice(0, end))) return false;
+  const pads = value.length - end;
+  if (pads === 2) return lastBeforeTwoPads.includes(value[end - 1]);
+  if (pads === 1) return lastBeforeOnePad.includes(value[end - 1]);
+  return true;
+}
 
 /** Decodes the strict RFC 4648, Section 4, base64 of a `base64` object (REF-007). */
 function decodeBase64(uuid: string, value: string): Uint8Array {
-  if (!base64Pattern.test(value)) {
+  if (!isStrictBase64(value)) {
     throw new ReferenceResolutionError(`the base64 value of the resource ${uuid} is not valid`);
   }
   return Buffer.from(value, "base64");
