@@ -166,6 +166,9 @@ export function parseTarget(bytes: Uint8Array, allowed: readonly string[]): Osca
     else if (skippedBeforeTarget.has(bytes[start])) start++;
     else break;
   }
-  const input = bytes.subarray(start);
-  return (input[0] === 0x7b ? parseInput(input, allowed) : parseInput(yamlToJson(input), allowed)) as OscalDocument;
+  // The YAML parse gets all the bytes, so that the indentation of the first line and the line and column of an error stay
+  // as the target has them. A YAML parser skips a byte order mark and the white space before a document by itself.
+  return (
+    bytes[start] === 0x7b ? parseInput(bytes.subarray(start), allowed) : parseInput(yamlToJson(bytes), allowed)
+  ) as OscalDocument;
 }
