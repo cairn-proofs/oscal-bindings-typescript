@@ -51,20 +51,20 @@ the check gate.
   The cases of parsing, the `round-trip` cases, the `yaml-parse`, `yaml-parse-file` and `yaml-round-trip` cases, the
   `element/*` cases, the `element-types` case, the `facade` cases, the `assessment-period` cases, and the `build-hash`,
   `build-rlink`, and `build-resource` cases pass, except the cases that `expected-failures.json` lists.
-  The `resolve-import`, `resolve-link`, `resolve-document-link` and `resolve-profile` cases pass too.
+  The `resolve-import`, `resolve-link`, `resolve-document-link`, `resolve-profile` and `check-remote-constraints`
+  cases pass too.
   The runner skips `yaml-parse-typed`. The binding offers no typed YAML parser, and the corpus README tells a binding
   to skip the operation when YAML is optional for its typed parsers (YML-007).
   The runner also skips each case with `yaml` set to `false`, because the binding offers YAML.
-  The operation `check-remote-constraints` is pending. The binding has no code for it, so the conformance test reports
-  each of its cases as not run, with the owner issue as the reason.
-  `expected-failures.json` lists each of these cases. The issue that implements an operation removes it from
-  `PENDING_OPERATIONS` in `test/support/runner.ts` and removes its entries from the list.
+  No operation of the corpus is pending. `PENDING_OPERATIONS` in `test/support/runner.ts` stays for an operation that
+  a later pin adds. The issue that implements such an operation removes it from `PENDING_OPERATIONS` and removes its
+  entries from `expected-failures.json`.
   When `OSCAL_CORPUS_RESULTS` names a file, the conformance test writes the arrays `failed` and `expected` to that
   file. The binding checker reads it with `--results`.
-  `test/conformance/expected-failures.json` lists each case that the binding does not pass yet, with the issue that
-  owns it as the reason. A listed case that passes fails the run, and so does a listed id that is not in the corpus.
-  The unit tests that read corpus inputs directly do not use a listed case. A change that fixes a case removes its
-  entry from the list.
+  `test/conformance/expected-failures.json` is empty. It lists each case that the binding does not pass yet, with the
+  issue that owns it as the reason. A listed case that passes fails the run, and so does a listed id that is not in the
+  corpus. The unit tests that read corpus inputs directly do not use a listed case. A change that fixes a case removes
+  its entry from the list.
 - A traceability record, `openspec/traceability.json`. It has one entry for each name that the entry point exports,
   except the generated model types. `test/traceability.test.ts` checks the record against the JSON Schema and the
   requirement index of the pinned spec artifact. A test also compares the record with the exports of the entry point.

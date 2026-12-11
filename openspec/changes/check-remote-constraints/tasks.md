@@ -46,15 +46,15 @@ because `test/binding-record.test.ts` compares `corpus` of the record with the l
       refresh. Done when `npx tsx --test test/conformance.test.ts test/traceability.test.ts test/binding-record.test.ts`
       passes, the 11 `check-remote-constraints` cases pass, `expected-failures.json` is `{}`, and `badge` shows no
       expected failure.
-- [ ] 2.6 Commit the group, and list the ids of the 11 cases in the message. Done when `npm run check` passes.
+- [x] 2.6 Commit the group, and list the ids of the 11 cases in the message. Done when `npm run check` passes.
 
 ## 3. Documents (#86)
 
-- [ ] 3.1 Update `docs/security.md`, `docs/limits.md` and `DEVELOPING.md` as D10 items 2 to 4 state. Add
+- [x] 3.1 Update `docs/security.md`, `docs/limits.md` and `DEVELOPING.md` as D10 items 2 to 4 state. Add
       `checkRemoteConstraints` to the list of names in `test/security-notes.test.ts` (D10 item 5). Done when
       `npx tsx --test test/security-notes.test.ts` passes, and `grep -n "pending" DEVELOPING.md` does not name
       `check-remote-constraints`.
-- [ ] 3.2 Run `npm run docs`. Done when TypeDoc reports no warning, and the API reference has a page for
+- [x] 3.2 Run `npm run docs`. Done when TypeDoc reports no warning, and the API reference has a page for
       `checkRemoteConstraints`.
 - [ ] 3.3 Commit the group. Done when `npm run check` passes.
 
