@@ -561,6 +561,35 @@ export function resolveLink(document: OscalDocument, link: string): BackMatterRe
 }
 
 /**
+ * Resolves one document link after the caller has checked the base URI (D4). `baseUri` is the checked base URI.
+ */
+export async function resolveDocumentLinkTarget(
+  document: OscalDocument,
+  rootKey: string,
+  link: string,
+  baseUri: string | undefined,
+  resolver: Resolver,
+): Promise<ResolvedTarget> {
+  const found = findDocumentLink(document, rootKey, link);
+  if (found === undefined) {
+    throw new AccessError(rootKey, `${link} names no document link of the ${rootKey} document`);
+  }
+  const row: ImportRow = {
+    rootKey: "system-security-plan",
+    pattern: documentLinkPattern,
+    allowed: ["system-security-plan"],
+  };
+  const context: ResolutionContext = {
+    resolver,
+    baseUri,
+    earlier: new Map(),
+    beforeRequest: () => {},
+    schemaOnly: false,
+  };
+  return resolveImportHref(document, rootKey, row, undefined, found.href, context);
+}
+
+/**
  * Resolves one document link of a system security plan (REF-016). `link` is the Normalized Path of the `link` object
  * with the `rel` `system-security-plan` of a leveraged authorization. The operation reads the target only through
  * `options.resolver`, and returns the parsed target and its base URI. It throws the errors of `resolveImport`, and an
@@ -575,21 +604,5 @@ export async function resolveDocumentLink(
   if (typeof link !== "string") throw new TypeError("the link is not a string");
   const { baseUri, resolver } = resolveOptions(options);
   const base = checkedBaseUri(baseUri);
-  const found = findDocumentLink(document, rootKey, link);
-  if (found === undefined) {
-    throw new AccessError(rootKey, `${link} names no document link of the ${rootKey} document`);
-  }
-  const row: ImportRow = {
-    rootKey: "system-security-plan",
-    pattern: documentLinkPattern,
-    allowed: ["system-security-plan"],
-  };
-  const context: ResolutionContext = {
-    resolver,
-    baseUri: base,
-    earlier: new Map(),
-    beforeRequest: () => {},
-    schemaOnly: false,
-  };
-  return resolveImportHref(document, rootKey, row, undefined, found.href, context);
+  return resolveDocumentLinkTarget(document, rootKey, link, base, resolver);
 }

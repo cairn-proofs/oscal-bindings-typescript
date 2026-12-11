@@ -39,7 +39,7 @@ import {
 } from "../../src/parse.ts";
 import { serialize, serializeYaml } from "../../src/serialize.ts";
 import { resolveDocumentLink, resolveImport, resolveLink, type Resolver } from "../../src/reference.ts";
-import { resolveProfile } from "../../src/v1/index.ts";
+import { checkRemoteConstraints, resolveProfile } from "../../src/v1/index.ts";
 import type { ConstraintFailure } from "./runner.ts";
 import { supportedElementTypes, validateElement } from "../../src/validate-element.ts";
 
@@ -167,6 +167,13 @@ export interface Adapter {
     baseUri: string | undefined,
     resolver: (uri: string) => unknown,
   ): Promise<{ document: unknown; baseUri: string | undefined }>;
+  /** CNS-028: checks the index-has-key entries whose index reads another document. */
+  checkRemoteConstraints(
+    document: unknown,
+    baseUri: string | undefined,
+    resolver: (uri: string) => unknown,
+    strict: boolean,
+  ): Promise<ConstraintFailure[]>;
   /** PRR-001: resolves a profile to a catalog document. */
   resolveProfile(
     document: unknown,
@@ -224,6 +231,14 @@ export const adapter: Adapter = {
   resolveLink: (document, reference) => resolveLink(document as OscalDocument, reference),
   resolveDocumentLink: (document, reference, baseUri, resolver) =>
     resolveDocumentLink(document as OscalDocument, reference, { baseUri, resolver: resolver as Resolver }),
+  checkRemoteConstraints: async (document, baseUri, resolver, strict) =>
+    constraintFailuresOf(
+      await checkRemoteConstraints(document as OscalDocument, {
+        baseUri,
+        resolver: resolver as Resolver,
+        strict,
+      }),
+    ),
   resolveProfile: (document, baseUri, resolver, timestamp) =>
     resolveProfile(document as OscalDocument, { baseUri, resolver: resolver as Resolver, timestamp }),
   resolverError: (category, uri) =>

@@ -179,9 +179,7 @@ function checkFailureCount(adapter: Adapter, c: Case, error: unknown): void {
  * expected-failures.json. Until then, test/conformance.test.ts reports each case of the operation as not run, with the
  * owner of the case as the reason, because runCase rejects an operation that it does not know.
  */
-export const PENDING_OPERATIONS: ReadonlySet<string> = new Set([
-  "check-remote-constraints",
-]);
+export const PENDING_OPERATIONS: ReadonlySet<string> = new Set<string>();
 /** True when runCase rejects the case, because its operation is pending. */
 export function isPendingCase(c: Case): boolean {
   return PENDING_OPERATIONS.has(c.operation);
@@ -413,6 +411,20 @@ export async function runCase(adapter: Adapter, corpusDir: string, c: Case): Pro
       const input = inputOf(corpusDir, c);
       const error = await reports(adapter, c, category, () => adapter.parseYaml(input));
       checkFailureCount(adapter, c, error);
+      return;
+    }
+    case "check-remote-constraints": {
+      const document = adapter.parse(inputOf(corpusDir, c));
+      const { resolver, requests } = tableResolver(corpusDir, adapter, c);
+      const run = () => adapter.checkRemoteConstraints(document, c["base-uri"], resolver, c.strict as boolean);
+      if (category !== undefined) {
+        await reports(adapter, c, category, run);
+      } else {
+        assertSamePairs(c, await run(), c["expected-constraints"] ?? []);
+      }
+      if (c["expected-requests"] !== undefined) {
+        assert.deepEqual(requests, c["expected-requests"], `${c.id}: wrong resolver requests`);
+      }
       return;
     }
     case "resolve-profile": {

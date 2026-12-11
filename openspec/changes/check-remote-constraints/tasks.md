@@ -23,25 +23,25 @@ because `test/binding-record.test.ts` compares `corpus` of the record with the l
       `npx tsx --test test/constraints.test.ts` passes, and the test of D9 item 1.4 fails when a scratch copy of
       `evaluate` ignores the remote map.
 - [x] 1.4 Run `npm run bench -- --baseline tmp/bench-base.json`. Done when no parse row allocates more than on `main`.
-- [ ] 1.5 Commit the group. Done when `npm run check` passes.
+- [x] 1.5 Commit the group. Done when `npm run check` passes.
 
 ## 2. Operation and harness (#86)
 
-- [ ] 2.1 In `src/reference.ts`, add `resolveDocumentLinkTarget` as [D4](design.md#d4-one-link-resolves-as-resolvedocumentlink-does)
+- [x] 2.1 In `src/reference.ts`, add `resolveDocumentLinkTarget` as [D4](design.md#d4-one-link-resolves-as-resolvedocumentlink-does)
       states, and make `resolveDocumentLink` call it. Do not export it from `src/v1/index.ts`. Done when
       `npx tsx --test test/reference.test.ts` passes with no change to the test file, and the 6
       `resolve-document-link` cases pass in `npx tsx --test test/conformance.test.ts`.
-- [ ] 2.2 Add `src/remote-constraints.ts` with `checkRemoteConstraints`. Implement the steps of
+- [x] 2.2 Add `src/remote-constraints.ts` with `checkRemoteConstraints`. Implement the steps of
       [D3](design.md#d3-the-steps-of-one-call), the checks of [D5](design.md#d5-validation-of-the-inputs) and the
       errors of [D6](design.md#d6-error-handling). Give the function a TSDoc comment that cites CNS-028 and lists the
       errors of D6. Write `test/remote-constraints.test.ts` with the tests of D9 item 3. Done when `npm run typecheck`
       and `npx tsx --test test/remote-constraints.test.ts` pass.
-- [ ] 2.3 Export `checkRemoteConstraints` from `src/v1/index.ts` in one value statement from `../remote-constraints.ts`.
+- [x] 2.3 Export `checkRemoteConstraints` from `src/v1/index.ts` in one value statement from `../remote-constraints.ts`.
       Done when `npm run typecheck` passes.
-- [ ] 2.4 Add the harness of [D8](design.md#d8-the-harness) items 1 to 4 in `test/support/adapter.ts`,
+- [x] 2.4 Add the harness of [D8](design.md#d8-the-harness) items 1 to 4 in `test/support/adapter.ts`,
       `test/support/runner.ts` and `test/runner.test.ts`. Done when `npx tsx --test test/runner.test.ts` passes, and
       each new mutation test fails when a scratch copy of the runner skips the comparison that it tests.
-- [ ] 2.5 Remove the 11 `#86` entries from `test/conformance/expected-failures.json`. Add the entry and the statuses of
+- [x] 2.5 Remove the 11 `#86` entries from `test/conformance/expected-failures.json`. Add the entry and the statuses of
       [D10](design.md#d10-the-record-and-the-documents) item 1 to `openspec/traceability.json`, and run the record
       refresh. Done when `npx tsx --test test/conformance.test.ts test/traceability.test.ts test/binding-record.test.ts`
       passes, the 11 `check-remote-constraints` cases pass, `expected-failures.json` is `{}`, and `badge` shows no
