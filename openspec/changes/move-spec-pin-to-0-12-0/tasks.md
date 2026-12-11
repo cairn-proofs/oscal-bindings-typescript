@@ -55,9 +55,9 @@ commit message names the issue #88 and says which checks passed.
 
 ## 4. Check the result
 
-- [ ] 4.1 Run `OSCAL_SPECS_ARCHIVE= .githooks/pre-commit`. Done when it exits 1, and its message names
+- [x] 4.1 Run `OSCAL_SPECS_ARCHIVE= .githooks/pre-commit`. Done when it exits 1, and its message names
       `OSCAL_SPECS_ARCHIVE` and the URL of `pin.archive`.
-- [ ] 4.2 Run `openspec validate move-spec-pin-to-0-12-0 --strict`. Done when it passes, and its only other output is
+- [x] 4.2 Run `openspec validate move-spec-pin-to-0-12-0 --strict`. Done when it passes, and its only other output is
       the info line for `skip_specs`.
 
 ## Workflow follow-up
