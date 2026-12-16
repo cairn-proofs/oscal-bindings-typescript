@@ -830,6 +830,7 @@
       "parse/oscal-version-major-0",
       "parse/oscal-version-major-10",
       "parse/oscal-version-major-2-rc",
+      "parse/oscal-version-earlier-unknown-field",
       "resolve-profile/custom-two-sources",
       "resolve-profile/title-param",
       "resolve-profile/title-after",
@@ -839,5 +840,5 @@
       "resolve-profile/nested-order"
     ]
   },
-  "badge": "0.13.0+oscal.1.2.3 | 96% implemented | 100% pass (11 expected failures)"
+  "badge": "0.13.0+oscal.1.2.3 | 96% implemented | 100% pass (12 expected failures)"
 }

@@ -24,9 +24,9 @@ To move the pin:
 3. Replace `pin.sha256` in `openspec/traceability.json`.
 4. Extract `templates/binding/bin/install.sh` from the new archive. Run it in the repository root with
    `--archive .cache/spec-artifact/archive.tar.gz`, `--openspec`, no `--sha256`, and the default `--record` and
-   `--hooks-dir`. The script registers the pinned archive as an OpenSpec store and prints its id. It ends with the
-   binding checker, which fails while a new requirement has no status. That failure is expected here, and step 6 fixes
-   it.
+   `--hooks-dir`. The script registers the pinned archive as an OpenSpec store and prints its id. It runs the binding
+   checker, which fails while a new requirement has no status, or while `corpus.cases` is not the case count of the new
+   corpus. These failures are expected here. Step 6 fixes the first, and step 7 the second.
 5. The install script does not change `openspec/config.yaml`. Set the `id` of the `references` entry in that file to
    the store id that the script prints.
 6. Give a status to each new requirement in `requirements` of the record. Give `not-offered` to each conditional
@@ -47,8 +47,17 @@ another pin. When the hook reports a sha256 that is not the pinned one, the arch
 A fresh clone has the hook off. To turn it on, run `git config core.hooksPath .githooks`. The binding checker needs
 Node.js 22 or later and git.
 
-Planning reads the OpenSpec store that `install.sh --openspec` registers. A contributor who plans runs the script with
-`--openspec` once on each machine. The build, the tests and the hook do not need the store.
+Planning reads the OpenSpec store that `install.sh --openspec` registers. The store id changes with each pin, so a
+contributor who plans registers the store once on each machine, and again after each pin move. The build, the tests and
+the hook do not need the store. Run these commands in the repository root. The install script also turns the hook on
+when `core.hooksPath` is not set.
+
+```sh
+npm run artifact
+dir=$(mktemp -d)
+tar -xzf .cache/spec-artifact/archive.tar.gz -C "$dir"
+sh "$dir"/*/templates/binding/bin/install.sh --archive .cache/spec-artifact/archive.tar.gz --openspec
+```
 
 `npm run generate` reads two manifests of the artifact: the naming manifest `names.json`, and the constraint manifest
 `constraints.json`. It copies the schema and the constraint manifest into `src/generated/`. It stops when the constraint
@@ -100,11 +109,20 @@ workflow fails early when the tag is not `v<version>`, when the tagged commit is
 `test/conformance/expected-failures.json` has an entry. `README.md` states that the binding passes the conformance
 corpus, so a release cannot have a listed case.
 The signed provenance statement of the tarball names the repository `cairn-proofs/oscal-bindings-typescript`, the
-workflow and the tagged commit. A consumer checks a tarball with
-`gh attestation verify oscal-bindings-<version>.tgz --repo cairn-proofs/oscal-bindings-typescript --format json --jq '.[0].verificationResult.signature.certificate | {sourceRepositoryURI, sourceRepositoryDigest}'`.
-`sourceRepositoryURI` is the repository and `sourceRepositoryDigest` is the tagged commit. The plain command prints
-nothing without a terminal, so the command uses `--format json` and `--jq`. The command fails for a file with one
-changed byte. `npm pack oscal-bindings@<version>` gives the tarball of npm, which has the same bytes.
+workflow and the tagged commit. A consumer checks a tarball with this command:
+
+```sh
+gh attestation verify oscal-bindings-<version>.tgz \
+  --repo cairn-proofs/oscal-bindings-typescript \
+  --signer-workflow cairn-proofs/oscal-bindings-typescript/.github/workflows/build.yml \
+  --format json \
+  --jq '.[0].verificationResult.signature.certificate | {sourceRepositoryURI, sourceRepositoryRef, sourceRepositoryDigest}'
+```
+
+`sourceRepositoryURI` is the repository, `sourceRepositoryRef` is the tag (`refs/tags/v<version>`) and
+`sourceRepositoryDigest` is the tagged commit. The plain command prints nothing without a terminal, so the command uses
+`--format json` and `--jq`. The command fails for a file with one changed byte, and for a file that another workflow
+signed. `npm pack oscal-bindings@<version>` gives the tarball of npm, which has the same bytes.
 A maintainer reviews the draft and publishes it. The workflow `.github/workflows/release.yml` then downloads the tarball
 from the release, verifies its signature and its name and version, and publishes those exact bytes to npm with trusted
 publishing. The workflow never builds the package, so the file on npm is the file that passed the gate.

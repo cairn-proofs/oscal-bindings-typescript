@@ -33,6 +33,8 @@ export interface Case {
   "expected-locations"?: string[];
   arguments?: Record<string, unknown>;
   "expected-period"?: { start: string | null; end: string | null };
+  /** The version property of the parse error (PRS-027), or null when the error does not carry it. */
+  "expected-version-property"?: { declared: string; release: string } | null;
   "expected-absent-keys"?: string[];
   "expected-uuid"?: string;
   "expected-element"?: unknown;
@@ -277,6 +279,10 @@ export async function runCase(adapter: Adapter, corpusDir: string, c: Case): Pro
       assert.equal(adapter.isValid(input), false, `${c.id}: isValid must be false`);
       checkFailureCount(adapter, c, error);
       checkConstraints(adapter, c, error);
+      const version = c["expected-version-property"];
+      if (version !== undefined) {
+        assert.deepEqual(adapter.versionProperty(error) ?? null, version, `${c.id}: wrong version property`);
+      }
       return;
     }
     case "parse-typed": {
