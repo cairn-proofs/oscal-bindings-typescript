@@ -1,8 +1,8 @@
 {
   "format": 2,
   "pin": {
-    "archive": "https://github.com/cairn-proofs/oscal-bindings-specs/releases/download/v0.12.0%2Boscal.1.2.3/oscal-bindings-specs-0.12.0%2Boscal.1.2.3.tar.gz",
-    "sha256": "1121a8555f14edf57bf565aff01e0d8e172b6578ec15c57c9bc20d515fca4f38"
+    "archive": "https://github.com/cairn-proofs/oscal-bindings-specs/releases/download/v0.13.0%2Boscal.1.2.3/oscal-bindings-specs-0.13.0%2Boscal.1.2.3.tar.gz",
+    "sha256": "753f001dc6403294e017cae1d73bf0544cb7346fcd64e32a94968e688b89dfde"
   },
   "operations": [
     {
@@ -742,6 +742,9 @@
     "PRR-048": "implemented",
     "PRR-049": "implemented",
     "PRR-050": "implemented",
+    "PRR-051": "not-implemented",
+    "PRR-052": "not-implemented",
+    "PRR-053": "not-implemented",
     "PRS-001": "implemented",
     "PRS-002": "implemented",
     "PRS-003": "implemented",
@@ -766,6 +769,9 @@
     "PRS-022": "implemented",
     "PRS-023": "implemented",
     "PRS-024": "implemented",
+    "PRS-025": "not-implemented",
+    "PRS-026": "not-implemented",
+    "PRS-027": "not-implemented",
     "REF-001": "implemented",
     "REF-002": "implemented",
     "REF-003": "implemented",
@@ -777,7 +783,7 @@
     "REF-009": "implemented",
     "REF-010": "implemented",
     "REF-011": "implemented",
-    "REF-012": "not-implemented",
+    "REF-012": "not-offered",
     "REF-013": "implemented",
     "REF-014": "implemented",
     "REF-015": "implemented",
@@ -798,8 +804,9 @@
     "SRF-017": "implemented",
     "SRF-018": "implemented",
     "SRF-019": "implemented",
-    "SRF-020": "not-implemented",
+    "SRF-020": "not-offered",
     "SRF-021": "implemented",
+    "SRF-022": "implemented",
     "VER-001": "implemented",
     "VER-002": "implemented",
     "VER-005": "implemented",
@@ -810,15 +817,28 @@
     "YML-004": "implemented",
     "YML-005": "implemented",
     "YML-006": "implemented",
-    "YML-007": "not-implemented",
+    "YML-007": "not-offered",
     "YML-008": "implemented",
     "YML-009": "implemented",
     "YML-010": "implemented"
   },
   "corpus": {
-    "cases": 546,
+    "cases": 572,
     "failed": [],
-    "expected": []
+    "expected": [
+      "parse/oscal-version-major-2",
+      "parse/oscal-version-major-0",
+      "parse/oscal-version-major-10",
+      "parse/oscal-version-major-2-rc",
+      "parse/oscal-version-earlier-unknown-field",
+      "resolve-profile/custom-two-sources",
+      "resolve-profile/title-param",
+      "resolve-profile/title-after",
+      "resolve-profile/version-bad",
+      "resolve-profile/major-schema-fault",
+      "resolve-profile/prune-group",
+      "resolve-profile/nested-order"
+    ]
   },
-  "badge": "0.12.0+oscal.1.2.3 | 98% implemented | 100% pass"
+  "badge": "0.13.0+oscal.1.2.3 | 96% implemented | 100% pass (12 expected failures)"
 }

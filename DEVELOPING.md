@@ -10,7 +10,7 @@ npm run check
 The toolchain includes `actionlint`. Run `actionlint` after a change to a file in `.github/workflows/`.
 
 The check gate downloads a pinned spec artifact release from cairn-proofs/oscal-bindings-specs over HTTPS. The pin is
-release `v0.12.0+oscal.1.2.3`. The record `openspec/traceability.json` holds the sha256 in `pin.sha256` and the URL of
+release `v0.13.0+oscal.1.2.3`. The record `openspec/traceability.json` holds the sha256 in `pin.sha256` and the URL of
 the release asset in `pin.archive`. `scripts/spec-artifact.ts` holds the version and the same sha256. `npm run artifact`
 runs `ensureSpecArtifact` and keeps the verified archive at `.cache/spec-artifact/archive.tar.gz`. `mise.toml` sets
 `OSCAL_SPECS_ARCHIVE` to that file for the hook and the install script. `test/binding-record.test.ts` fails when the
@@ -23,12 +23,14 @@ To move the pin:
    `.cache/spec-artifact/archive.tar.gz`.
 3. Replace `pin.sha256` in `openspec/traceability.json`.
 4. Extract `templates/binding/bin/install.sh` from the new archive. Run it in the repository root with
-   `--archive .cache/spec-artifact/archive.tar.gz`, no `--sha256`, and the default `--record` and `--hooks-dir`.
-   The script ends with the binding checker, which fails while a new requirement has no status. That failure is
-   expected here, and step 6 fixes it.
-5. The install script replaces `openspec/config.yaml`. Restore the comment above `references` and the rule
-   `If you add line breaks to Markdown, break at 120 columns, not 80.`
-6. Give a status to each new requirement in `requirements` of the record.
+   `--archive .cache/spec-artifact/archive.tar.gz`, `--openspec`, no `--sha256`, and the default `--record` and
+   `--hooks-dir`. The script registers the pinned archive as an OpenSpec store and prints its id. It runs the binding
+   checker, which fails while a new requirement has no status, or while `corpus.cases` is not the case count of the new
+   corpus. These failures are expected here. Step 6 fixes the first, and step 7 the second.
+5. The install script does not change `openspec/config.yaml`. Set the `id` of the `references` entry in that file to
+   the store id that the script prints.
+6. Give a status to each new requirement in `requirements` of the record. Give `not-offered` to each conditional
+   requirement of a feature that the binding does not offer.
 7. Run the binding checker of the new archive with `--write`, so that it refreshes `badge`. To state the result of the
    corpus, run `OSCAL_CORPUS_RESULTS=tmp/corpus-results.json npx tsx --test test/conformance.test.ts`, and add
    `--results tmp/corpus-results.json` to the checker.
@@ -37,13 +39,25 @@ To move the pin:
 9. Check the model-order table of `src/profile-model.ts` against the assemblies of
    `oscal_catalog_metaschema_RESOLVED.xml` and `oscal_control-common_metaschema_RESOLVED.xml` of the new release (D10
    of `implement-profile-resolution`).
-10. Check out the new tag in the store clone: `git -C <clone> checkout v<version>`.
 
 The hook `.githooks/pre-commit` runs the binding checker and `openspec validate --all --strict` before each commit. It
 reads the archive from `OSCAL_SPECS_ARCHIVE` and has no default path. A contributor runs `npm run artifact` once before
 the first commit, so the hook finds the verified archive, and again after a pin move or a switch to a branch with
-another pin. When the hook reports a sha256 that is not the pinned one, the archive is stale: run `npm run artifact`. A fresh clone has the hook off. To turn it on, run
-`git config core.hooksPath .githooks`. The binding checker needs Node.js 22 or later and git.
+another pin. When the hook reports a sha256 that is not the pinned one, the archive is stale: run `npm run artifact`.
+A fresh clone has the hook off. To turn it on, run `git config core.hooksPath .githooks`. The binding checker needs
+Node.js 22 or later and git.
+
+Planning reads the OpenSpec store that `install.sh --openspec` registers. The store id changes with each pin, so a
+contributor who plans registers the store once on each machine, and again after each pin move. The build, the tests and
+the hook do not need the store. Run these commands in the repository root. The install script also turns the hook on
+when `core.hooksPath` is not set.
+
+```sh
+npm run artifact
+dir=$(mktemp -d)
+tar -xzf .cache/spec-artifact/archive.tar.gz -C "$dir"
+sh "$dir"/*/templates/binding/bin/install.sh --archive .cache/spec-artifact/archive.tar.gz --openspec
+```
 
 `npm run generate` reads two manifests of the artifact: the naming manifest `names.json`, and the constraint manifest
 `constraints.json`. It copies the schema and the constraint manifest into `src/generated/`. It stops when the constraint
@@ -72,8 +86,8 @@ the check gate.
   entries from `expected-failures.json`.
   When `OSCAL_CORPUS_RESULTS` names a file, the conformance test writes the arrays `failed` and `expected` to that
   file. The binding checker reads it with `--results`.
-  `test/conformance/expected-failures.json` is empty. It lists each case that the binding does not pass yet, with the
-  issue that owns it as the reason. A listed case that passes fails the run, and so does a listed id that is not in the
+  `test/conformance/expected-failures.json` lists each case that the binding does not pass yet, with the issue that
+  owns it as the reason. A listed case that passes fails the run, and so does a listed id that is not in the
   corpus. The unit tests that read corpus inputs directly do not use a listed case. A change that fixes a case removes
   its entry from the list.
 - A traceability record, `openspec/traceability.json`. It has one entry for each name that the entry point exports,
@@ -94,6 +108,21 @@ passes, it builds the package tarball once, signs its build provenance, and atta
 workflow fails early when the tag is not `v<version>`, when the tagged commit is not on `main`, or when
 `test/conformance/expected-failures.json` has an entry. `README.md` states that the binding passes the conformance
 corpus, so a release cannot have a listed case.
+The signed provenance statement of the tarball names the repository `cairn-proofs/oscal-bindings-typescript`, the
+workflow and the tagged commit. A consumer checks a tarball with this command:
+
+```sh
+gh attestation verify oscal-bindings-<version>.tgz \
+  --repo cairn-proofs/oscal-bindings-typescript \
+  --signer-workflow cairn-proofs/oscal-bindings-typescript/.github/workflows/build.yml \
+  --format json \
+  --jq '.[0].verificationResult.signature.certificate | {sourceRepositoryURI, sourceRepositoryRef, sourceRepositoryDigest}'
+```
+
+`sourceRepositoryURI` is the repository, `sourceRepositoryRef` is the tag (`refs/tags/v<version>`) and
+`sourceRepositoryDigest` is the tagged commit. The plain command prints nothing without a terminal, so the command uses
+`--format json` and `--jq`. The command fails for a file with one changed byte, and for a file that another workflow
+signed. `npm pack oscal-bindings@<version>` gives the tarball of npm, which has the same bytes.
 A maintainer reviews the draft and publishes it. The workflow `.github/workflows/release.yml` then downloads the tarball
 from the release, verifies its signature and its name and version, and publishes those exact bytes to npm with trusted
 publishing. The workflow never builds the package, so the file on npm is the file that passed the gate.

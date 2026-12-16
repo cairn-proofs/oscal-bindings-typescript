@@ -195,6 +195,8 @@ export interface Adapter {
   failureLocations(error: unknown): string[];
   /** ERR-010: the `limit` of the error, or `undefined` when no limit stopped the operation. */
   limitOf(error: unknown): string | undefined;
+  /** PRS-027: the version property of the error, or `undefined` when the error does not carry it. */
+  versionProperty(error: unknown): { declared: string; release: string } | undefined;
 }
 
 export const adapter: Adapter = {
@@ -258,4 +260,6 @@ export const adapter: Adapter = {
     error instanceof ParseError || error instanceof BuilderError ? constraintFailuresOf(error.failures) : [],
   failureLocations: (error) => (error instanceof ParseError ? locationsOf(error.failures) : []),
   limitOf: (error) => (error instanceof OscalError ? error.limit : undefined),
+  // No error of the binding has a version property yet (#102).
+  versionProperty: () => undefined,
 };

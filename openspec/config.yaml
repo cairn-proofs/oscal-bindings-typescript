@@ -1,14 +1,12 @@
-# Generated from openspec/config.yaml of the OSCAL bindings contract store (oscal-bindings-specs).
-# Copy it into openspec/config.yaml of a binding from the spec artifact that the binding pins. On each pin move,
-# copy it again and add the entries of the binding again. The binding checker of the same spec artifact enforces the
-# identifier rules.
+# The OpenSpec config of this binding. The install script of the pinned spec artifact does not change it. On a pin
+# move, set the id of the `references` entry to the store id that `install.sh --openspec` prints.
 schema: spec-driven
-# The OSCAL bindings contract lives in the spec store cairn-proofs/oscal-bindings-specs, not here.
-# `references` makes its main specs read-only planning context for this repo. Build inputs from the
-# store (schemas, corpus) are pinned by sha256 instead, because a reference reads the local checkout as-is.
+# The OSCAL bindings contract lives in the contract store cairn-proofs/oscal-bindings-specs, not here.
+# The entry below names the OpenSpec store of the pinned archive, which `install.sh --openspec` registers. It makes
+# the main specs of the contract store read-only planning context for this repo. Build inputs (schemas, corpus) come
+# from the archive that `openspec/traceability.json` pins by sha256.
 references:
-  - id: oscal-bindings-specs
-    remote: https://github.com/cairn-proofs/oscal-bindings-specs.git
+  - id: oscal-bindings-specs-0-13-0-oscal-1-2-3
 
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.

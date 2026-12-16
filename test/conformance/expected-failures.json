@@ -1,1 +1,14 @@
-{}
+{
+  "parse/oscal-version-major-2": "#102",
+  "parse/oscal-version-major-0": "#102",
+  "parse/oscal-version-major-10": "#102",
+  "parse/oscal-version-major-2-rc": "#102",
+  "parse/oscal-version-earlier-unknown-field": "#102",
+  "resolve-profile/custom-two-sources": "#104",
+  "resolve-profile/title-param": "#104",
+  "resolve-profile/title-after": "#104",
+  "resolve-profile/version-bad": "#104",
+  "resolve-profile/major-schema-fault": "#104",
+  "resolve-profile/prune-group": "#104",
+  "resolve-profile/nested-order": "#104"
+}

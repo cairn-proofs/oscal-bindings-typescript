@@ -102,6 +102,47 @@ function parseError(run: () => unknown): ParseError {
   return assert.fail("the call did not throw");
 }
 
+interface SspWithComponents {
+  "system-security-plan": {
+    "system-implementation": {
+      components: Array<{ uuid: string; type: string; [key: string]: unknown }>;
+    };
+  };
+}
+
+/** The invalid fixture has a fragment link to a missing component. Add that component to make the link valid. */
+function checkComponentLink(name: string, targetType?: string, expectedId = name): void {
+  const document = JSON.parse(inputOf(name)) as SspWithComponents;
+  const components = document["system-security-plan"]["system-implementation"].components;
+  const target = { ...components[0], uuid: "00000000-0000-4000-8000-0000000000ff" };
+  if (targetType !== undefined) target.type = targetType;
+  components.push(target);
+  const input = JSON.stringify(document);
+  assert.deepEqual(constraintFailures(document), []);
+  assert.equal(isValid(input), true);
+  assert.doesNotThrow(() => parse(input));
+
+  const invalid = inputOf(name);
+  assert.equal(isValid(invalid), false);
+  const error = parseError(() => parse(invalid));
+  assert.deepEqual(error.failures.map((failure) => failure.constraint), [expectedId]);
+}
+
+test("CNS-017 component depends-on links resolve an existing component and reject a missing target", () => {
+  const name = "oscal-system-implementation-component-depends-on-link-index";
+  checkComponentLink(name);
+});
+
+test("CNS-017 component uses-service links resolve an existing service component and reject a missing target", () => {
+  const name = "oscal-index-system-implementation-component-uuid-service-system-implementation-index-has-key";
+  checkComponentLink(name, "service", "oscal-index-system-implementation-component-uuid-service");
+});
+
+test("CNS-017 component validation links resolve an existing validation component and reject a missing target", () => {
+  const name = "oscal-system-implementation-validation-index";
+  checkComponentLink(name, "validation");
+});
+
 test("PRS-015 parse, parseYaml and a typed parser give a ParseError whose entries name the constraints", () => {
   const input = inputOf(CASE);
   for (const run of [() => parse(input), () => parseYaml(input), () => parseCatalog(input)]) {

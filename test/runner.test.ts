@@ -123,6 +123,7 @@ function conforming(c: Case): Adapter {
     constraintFailures: (error) => [...(error as FakeError).constraints],
     failureLocations: (error) => [...(error as FakeError).locations],
     limitOf: () => undefined,
+    versionProperty: () => c["expected-version-property"] ?? undefined,
   };
 }
 
@@ -168,6 +169,11 @@ const changes: Array<[string, Case, (a: Adapter, c: Case) => Partial<Adapter>]> 
   ["parse: no error", firstOf("parse"), () => ({ parse: () => ({}) })],
   ["parse: wrong category", firstOf("parse"), () => ({ category: () => "other" })],
   ["parse: isValid gives true", firstOf("parse"), () => ({ isValid: () => true })],
+  [
+    "parse: no version property",
+    firstOf("parse", (c) => Boolean(c["expected-version-property"])),
+    () => ({ versionProperty: () => undefined }),
+  ],
   [
     "parse: too few failure entries",
     firstOf("parse", (c) => c["expected-min-failures"] !== undefined && c["expected-min-failures"] > 1),
