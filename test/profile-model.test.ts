@@ -66,7 +66,7 @@ test("PRR-053 no property name is markup in some definitions of the schema and n
   const markupRefs = new Set(["#/definitions/MarkupLineDatatype", "#/definitions/MarkupMultilineDatatype"]);
   const isMarkup = (node: unknown): boolean => {
     const record = node as { $ref?: string; items?: { $ref?: string } };
-    return markupRefs.has(record.$ref ?? "") || markupRefs.has(record.items?.$ref ?? "");
+    return [record.$ref, record.items?.$ref].some((ref) => markupRefs.has(ref ?? ""));
   };
   const statuses = new Map<string, Set<boolean>>();
   const visit = (node: unknown): void => {
