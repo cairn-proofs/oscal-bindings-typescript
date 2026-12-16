@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  DocumentTypeMismatchError,
   IntegrityError,
   NotFoundError,
   OscalError,
@@ -51,4 +52,15 @@ test("ReadError keeps its default message, and a given message replaces it", () 
   assert.equal(custom.path, "https://example.org/a");
   const noOptions = new ReadError("https://example.org/b");
   assert.equal(noOptions.message, "cannot read the file: https://example.org/b");
+});
+
+test("ERR-010 the member version is undefined by default and holds the value that the constructor gets", () => {
+  const version = { declared: "2.0.0", active: "1.2.3" };
+  assert.equal(new OscalError("parse-error", "m").version, undefined);
+  assert.equal(new OscalError("parse-error", "m", undefined, version).version, version);
+  assert.equal(new ParseError("m").version, undefined);
+  assert.equal(new ParseError("m", [], { version }).version, version);
+  assert.equal(new ParseError("m", [], { limit: "nesting-depth" }).version, undefined);
+  assert.equal(new DocumentTypeMismatchError("catalog", "profile").version, undefined);
+  assert.equal(new DocumentTypeMismatchError("catalog", "profile", version).version, version);
 });

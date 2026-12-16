@@ -42,12 +42,26 @@ export class OscalError extends Error {
   readonly category: ErrorCategory;
   /** The documented limit that stopped the operation, or `undefined` when no limit stopped it (ERR-010). */
   readonly limit: Limit | undefined;
+  /**
+   * The version property (ERR-010), or `undefined` when the error does not carry it. A parse error of a JSON input
+   * carries it when the input has no fault of PRS-020 or PRS-023, the error identifies no limit, and the declared
+   * version is not the text of the active release (PRS-027). `declared` is the declared version and `active` is the
+   * active release. A parse error of a YAML input never carries it. The constructor does not check these conditions:
+   * the parse pipeline owns them, because only the pipeline knows the form of the input.
+   */
+  readonly version: { declared: string; active: string } | undefined;
 
-  constructor(category: ErrorCategory, message: string, limit?: Limit) {
+  constructor(
+    category: ErrorCategory,
+    message: string,
+    limit?: Limit,
+    version?: { declared: string; active: string },
+  ) {
     super(message);
     this.name = new.target.name;
     this.category = category;
     this.limit = limit;
+    this.version = version;
   }
 }
 
@@ -65,18 +79,22 @@ export class ParseError extends OscalError {
   constructor(
     message: string,
     failures: readonly FailureEntry[] = [],
-    options: { category?: ErrorCategory; limit?: Limit } = {},
+    options: { category?: ErrorCategory; limit?: Limit; version?: { declared: string; active: string } } = {},
   ) {
-    super(options.category ?? "parse-error", message, options.limit);
+    super(options.category ?? "parse-error", message, options.limit, options.version);
     this.failures = failures;
   }
 }
 
-/** A typed parser read a document of another type (ERR-005). A caller that catches `ParseError` also catches it. */
+/**
+ * A typed parser read a document of another type (ERR-005). A caller that catches `ParseError` also catches it. It is a
+ * parse error, so it carries `version` when PRS-027 applies. The optional `version` is that property.
+ */
 export class DocumentTypeMismatchError extends ParseError {
-  constructor(expectedRootKey: string, actualRootKey: string) {
+  constructor(expectedRootKey: string, actualRootKey: string, version?: { declared: string; active: string }) {
     super(`expected a ${expectedRootKey} document, but the root key is ${actualRootKey}`, [], {
       category: "document-type-mismatch",
+      version,
     });
   }
 }

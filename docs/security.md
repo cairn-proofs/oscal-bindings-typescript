@@ -81,15 +81,16 @@ plans.
 
 **Risk.** `parse`, `parseYaml`, and `isValid` tell you that a document has a valid shape. They do not tell you who made
 it. An attacker can send a valid document that names another party as its author, uses a uuid that you know, or states a
-false `oscal-version`. A sender can also deny later that they sent a document that you accepted. You cannot prove that
-they sent it.
+false `oscal-version` of major number 1. A sender can also deny later that they sent a document that you accepted. You
+cannot prove that they sent it.
 
 **What you lose.** You can treat forged content as content from a trusted author. You cannot prove where a document came
 from.
 
 **What to do.**
 
-1. Treat `metadata`, each party, each `uuid`, and `oscal-version` as claims.
+1. Treat `metadata`, each party, each `uuid`, and `oscal-version` as claims. A parse rejects an `oscal-version` whose
+   major number is not 1, and accepts each other value, so the value stays a claim.
 2. Authenticate the sender before you trust a document. Use a signature or an authenticated channel.
 3. Keep the raw bytes of the document, their sha256, the sender, and the time of receipt.
 

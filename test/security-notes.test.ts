@@ -205,13 +205,15 @@ test('security note "File paths": parseFile follows a symbolic link out of the f
 
 test('security note "A valid document is not an authentic document": a valid document can hold false claims', () => {
   const forged = catalog();
-  forged.catalog.metadata["oscal-version"] = "0.0.1-forged";
+  forged.catalog.metadata["oscal-version"] = "1.0.0-forged";
   forged.catalog.metadata.title = "Signed by someone else";
   assert.equal(isValid(JSON.stringify(forged)), true, stale("A valid document is not an authentic document"));
+  forged.catalog.metadata["oscal-version"] = "2.0.0";
+  assert.equal(isValid(JSON.stringify(forged)), false, stale("A valid document is not an authentic document"));
 });
 
 test('security note "A valid document is not an authentic document": a valid YAML document can hold false claims', () => {
-  const yaml = serializeYaml(catalog() as unknown as OscalDocument).replace('"1.2.3"', '"0.0.1-forged"');
+  const yaml = serializeYaml(catalog() as unknown as OscalDocument).replace('"1.2.3"', '"1.0.0-forged"');
   assert.ok(parseYaml(yaml).catalog, stale("A valid document is not an authentic document"));
 });
 

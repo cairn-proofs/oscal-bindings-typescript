@@ -41,6 +41,9 @@
         "PRS-019",
         "PRS-020",
         "PRS-023",
+        "PRS-025",
+        "PRS-026",
+        "PRS-027",
         "PRS-015",
         "PRS-021",
         "PRS-022",
@@ -117,6 +120,9 @@
         "PRS-019",
         "PRS-020",
         "PRS-023",
+        "PRS-025",
+        "PRS-026",
+        "PRS-027",
         "PRS-015",
         "PRS-021",
         "PRS-022",
@@ -168,6 +174,9 @@
         "PRS-019",
         "PRS-020",
         "PRS-023",
+        "PRS-025",
+        "PRS-026",
+        "PRS-027",
         "PRS-015",
         "PRS-021",
         "PRS-022",
@@ -257,6 +266,8 @@
         "PRS-019",
         "PRS-020",
         "PRS-023",
+        "PRS-025",
+        "PRS-026",
         "PRS-015"
       ]
     },
@@ -769,9 +780,9 @@
     "PRS-022": "implemented",
     "PRS-023": "implemented",
     "PRS-024": "implemented",
-    "PRS-025": "not-implemented",
-    "PRS-026": "not-implemented",
-    "PRS-027": "not-implemented",
+    "PRS-025": "implemented",
+    "PRS-026": "implemented",
+    "PRS-027": "implemented",
     "REF-001": "implemented",
     "REF-002": "implemented",
     "REF-003": "implemented",
@@ -826,11 +837,6 @@
     "cases": 572,
     "failed": [],
     "expected": [
-      "parse/oscal-version-major-2",
-      "parse/oscal-version-major-0",
-      "parse/oscal-version-major-10",
-      "parse/oscal-version-major-2-rc",
-      "parse/oscal-version-earlier-unknown-field",
       "resolve-profile/custom-two-sources",
       "resolve-profile/title-param",
       "resolve-profile/title-after",
@@ -840,5 +846,5 @@
       "resolve-profile/nested-order"
     ]
   },
-  "badge": "0.13.0+oscal.1.2.3 | 96% implemented | 100% pass (12 expected failures)"
+  "badge": "0.13.0+oscal.1.2.3 | 98% implemented | 100% pass (7 expected failures)"
 }

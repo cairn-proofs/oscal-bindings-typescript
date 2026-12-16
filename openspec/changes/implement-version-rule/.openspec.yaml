@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-15
+# The contract is in the oscal-bindings-specs store. This change implements PRS-025 to PRS-027 and adds no requirement
+# of its own.
+skip_specs: true
