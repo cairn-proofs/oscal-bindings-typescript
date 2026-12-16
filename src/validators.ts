@@ -55,6 +55,25 @@ export function regExpEngine(pattern: string, flags: string): RegExp {
 // defines makes a standalone build fail, so the translation cannot be skipped by mistake.
 regExpEngine.code = "regExpEngine";
 
+/** The statement with which Ajv joins the errors of a referenced schema or of a keyword to the errors before them. */
+const errorJoin = /vErrors = vErrors === null \? ([\w$.]+) : vErrors\.concat\(\1\);/g;
+
+/**
+ * Makes the source of a validate function append the errors of each join in place. `concat` copies all the errors before
+ * them, so the time and the memory of a failed validation grow with the square of the fault count, which the sender of a
+ * document chooses. Appending is safe, because each call of a validate function or of a keyword makes its own array, and
+ * no code reads that array again after the join. A loop appends the errors, because `push` with a spread has a limit on
+ * the number of arguments. Throws when a join has another form, so a new version of Ajv cannot skip the change.
+ */
+export function appendErrors(code: string): string {
+  const out = code.replace(
+    errorJoin,
+    "if (vErrors === null) { vErrors = $1; } else { for (const joined of $1) vErrors.push(joined); }",
+  );
+  if (out.includes("vErrors.concat(")) throw new Error("Ajv joins errors in a form that appendErrors does not change");
+  return out;
+}
+
 /**
  * The keyword that carries the grammar of a datatype (PRS-016 to PRS-019, design D1). The copy of the schema holds it
  * on each node that has a `format` keyword, with the value of that `format`.
@@ -99,7 +118,7 @@ function createAjv(allErrors: boolean): Ajv {
     verbose: true,
     strictTypes: false,
     validateFormats: false,
-    code: { regExp: regExpEngine },
+    code: { regExp: regExpEngine, process: appendErrors },
   });
   ajv.addKeyword({
     keyword: GRAMMAR_KEYWORD,

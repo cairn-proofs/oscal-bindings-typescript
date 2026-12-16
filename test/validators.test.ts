@@ -467,3 +467,40 @@ test("PRS-019: a value must meet the pattern of the schema as well as the gramma
     ["$['catalog']['metadata']['last-modified']"],
   );
 });
+
+test("appendErrors rewrites each join of Ajv, and throws for a join of another form", () => {
+  const join = "vErrors = vErrors === null ? validate3.errors : vErrors.concat(validate3.errors);";
+  const out = validators.appendErrors(`a();${join}b();${join}`);
+  assert.ok(!out.includes("concat"), out);
+  assert.equal(out.match(/vErrors\.push\(joined\)/g)?.length, 2);
+  assert.throws(() => validators.appendErrors("vErrors = vErrors.concat(validate3.errors);"), /another|does not change/);
+});
+
+test("a failed validation does not copy its earlier errors for each new fault", () => {
+  const faults = 2000;
+  const metadata = { title: "t", "last-modified": "2026-01-02T00:00:00Z", version: "1", "oscal-version": "1.2.3" };
+  const { full } = validators.documentValidators("catalog");
+  // Ajv joins the errors of a referenced schema, as for a `prop`, and of a keyword, as for the grammar of an `href`.
+  const shapes = {
+    "referenced schema": { props: Array.from({ length: faults }, () => ({ name: "x" })) },
+    keyword: { links: Array.from({ length: faults }, () => ({ href: "a b" })) },
+  };
+  for (const [shape, members] of Object.entries(shapes)) {
+    const value = { catalog: { uuid: "00000000-0000-4000-8000-000000000000", metadata: { ...metadata, ...members } } };
+    const concat = Array.prototype.concat;
+    let copied = 0;
+    Array.prototype.concat = function (this: unknown[], ...args: unknown[]) {
+      copied += this.length;
+      return concat.apply(this, args as never);
+    };
+    try {
+      assert.equal(full(value), false);
+    } finally {
+      Array.prototype.concat = concat;
+    }
+    assert.ok((full.errors?.length ?? 0) >= faults, `${shape}: ${full.errors?.length} errors`);
+    full.errors = null;
+    // A copy of the earlier errors at each fault would copy about `faults * faults / 2` elements.
+    assert.ok(copied < faults * 10, `${shape}: concat copied ${copied} elements`);
+  }
+});
