@@ -12,7 +12,8 @@ limit has these properties:
    include the levels that an alias gives.
 3. A deeper input gives a `ParseError` from `parse`, `parseFile`, `parseYaml`, `parseYamlFile`, and the typed parsers. A
    deeper value gives a `LimitExceededError` from `validateElement`, `buildHash`, `buildRlink`, and `buildResource`.
-   Each error has the limit `nesting-depth` in its `limit` property. `isValid` returns false for a deeper input.
+   Each error has the limit `nesting-depth` in its `limit` property, and has no `version` property. `isValid` returns
+   false for a deeper input.
 4. A `LimitExceededError` is not a `ParseError`. A caller that catches `ParseError` around `validateElement` or a
    builder does not catch it.
 5. A caller cannot change the limit.

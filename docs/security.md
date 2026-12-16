@@ -37,22 +37,23 @@ caller caps the bytes that the resolver returns, and a `base64` value of a resou
 ### Error text
 
 **Risk.** An error can contain text that an attacker chose. A `ParseError` carries keys and values of the input document
-in `failures[].messages`. Its `failures[].location` holds only schema names and indexes. A `BuilderError` carries the
-same text of the input of a builder in `failures[].messages`. The `message` of a `ParseError` for a YAML syntax error
-holds lines of the input. An attacker can put long strings, control characters, or markup there. These can fill your
-logs or add fake log lines. If you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in
-`ReadError.cause` (for example `EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their
-permissions, and their absolute paths. The path of a `NotFoundError` or a `ReadError` of a resolve operation can hold a
-URI or an `href` of the document, and `ReadError.cause` can hold the error of the resolver of the caller. The `message`
-of a `ResolutionError` can hold a URI, an `href` or a version from a document.
+in `failures[].messages`. Its `failures[].location` holds only schema names and indexes. The `version.declared` of an
+error is the `oscal-version` text of the input document. A `BuilderError` carries the same text of the input of a
+builder in `failures[].messages`. The `message` of a `ParseError` for a YAML syntax error holds lines of the input. An
+attacker can put long strings, control characters, or markup there. These can fill your logs or add fake log lines. If
+you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in `ReadError.cause` (for example
+`EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their permissions, and their absolute paths. The
+path of a `NotFoundError` or a `ReadError` of a resolve operation can hold a URI or an `href` of the document, and
+`ReadError.cause` can hold the error of the resolver of the caller. The `message` of a `ResolutionError` can hold a URI,
+an `href` or a version from a document.
 
 **What you lose.** Your logs can contain false entries. An attacker can learn the layout of your file system.
 
 **What to do.**
 
-1. Treat `failures[].location`, `failures[].messages`, the `message` of a `ParseError` for a syntax error, the
-   `message` of a `ResolutionError`, `NotFoundError.path`, `ReadError.path`, and the text of the Node file system error
-   in `ReadError.cause` as untrusted.
+1. Treat `failures[].location`, `failures[].messages`, `version.declared`, the `message` of a `ParseError` for a syntax
+   error, the `message` of a `ResolutionError`, `NotFoundError.path`, `ReadError.path`, and the text of the Node file
+   system error in `ReadError.cause` as untrusted.
 2. Do not show this text to an end user. Show a generic message instead.
 3. Write this text to a log. Use `JSON.stringify` and a length cap.
 
@@ -81,15 +82,16 @@ plans.
 
 **Risk.** `parse`, `parseYaml`, and `isValid` tell you that a document has a valid shape. They do not tell you who made
 it. An attacker can send a valid document that names another party as its author, uses a uuid that you know, or states a
-false `oscal-version`. A sender can also deny later that they sent a document that you accepted. You cannot prove that
-they sent it.
+false `oscal-version` of major number 1. A sender can also deny later that they sent a document that you accepted. You
+cannot prove that they sent it.
 
 **What you lose.** You can treat forged content as content from a trusted author. You cannot prove where a document came
 from.
 
 **What to do.**
 
-1. Treat `metadata`, each party, each `uuid`, and `oscal-version` as claims.
+1. Treat `metadata`, each party, each `uuid`, and `oscal-version` as claims. A parse rejects an `oscal-version` whose
+   major number is not 1, and accepts each other value, so the value stays a claim.
 2. Authenticate the sender before you trust a document. Use a signature or an authenticated channel.
 3. Keep the raw bytes of the document, their sha256, the sender, and the time of receipt.
 

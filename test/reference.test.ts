@@ -745,3 +745,53 @@ test("REF-004.03 a profile import accepts a profile", async () => {
   });
   assert.deepEqual(result.document, profile);
 });
+
+test("ERR-005 PRS-027 a parseTarget type mismatch carries the version property", () => {
+  const target = { catalog: { uuid, metadata: { ...metadata, "oscal-version": "2.0.0" } } };
+  assert.throws(
+    () => parseTarget(bytesOf(target), ["profile"]),
+    (error: unknown) =>
+      error instanceof DocumentTypeMismatchError &&
+      error.message === "expected a profile document, but the root key is catalog" &&
+      error.failures.length === 0 &&
+      error.version?.declared === "2.0.0" &&
+      error.version.active === "1.2.3",
+  );
+});
+
+test("PRS-026 PRS-027 resolveImport applies the version rule to a JSON target", async () => {
+  const target = { catalog: { uuid, metadata: { ...metadata, "oscal-version": "2.0.0" } } };
+  const document = profileWith([{ href: "https://example.org/c.json" }]);
+  await assert.rejects(
+    resolveImport(document, importHref, { resolver: answers(bytesOf(target)) }),
+    (error: unknown) => {
+      assert.ok(error instanceof ParseError);
+      assert.equal(error.category, "parse-error");
+      assert.deepEqual(
+        error.failures.map((failure) => failure.location),
+        ["$['catalog']['metadata']['oscal-version']"],
+      );
+      assert.deepEqual(error.version, { declared: "2.0.0", active: "1.2.3" });
+      return true;
+    },
+  );
+});
+
+test("PRS-026 PRS-027 resolveDocumentLink applies the version rule to a JSON target", async () => {
+  const target = JSON.parse(new TextDecoder().decode(sspBytes)) as {
+    "system-security-plan": { metadata: Record<string, unknown> };
+  };
+  target["system-security-plan"].metadata["oscal-version"] = "2.0.0";
+  await assert.rejects(
+    resolveDocumentLink(sspWithLinks(), documentLink, { resolver: answers(bytesOf(target)) }),
+    (error: unknown) => {
+      assert.ok(error instanceof ParseError);
+      assert.deepEqual(
+        error.failures.map((failure) => failure.location),
+        ["$['system-security-plan']['metadata']['oscal-version']"],
+      );
+      assert.deepEqual(error.version, { declared: "2.0.0", active: "1.2.3" });
+      return true;
+    },
+  );
+});

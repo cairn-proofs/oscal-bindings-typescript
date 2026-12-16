@@ -260,6 +260,9 @@ export const adapter: Adapter = {
     error instanceof ParseError || error instanceof BuilderError ? constraintFailuresOf(error.failures) : [],
   failureLocations: (error) => (error instanceof ParseError ? locationsOf(error.failures) : []),
   limitOf: (error) => (error instanceof OscalError ? error.limit : undefined),
-  // No error of the binding has a version property yet (#102).
-  versionProperty: () => undefined,
+  // The corpus names the active release `release`. The binding names it `active`.
+  versionProperty: (error) =>
+    error instanceof OscalError && error.version !== undefined
+      ? { declared: error.version.declared, release: error.version.active }
+      : undefined,
 };

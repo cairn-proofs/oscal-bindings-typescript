@@ -145,3 +145,31 @@ test("CNS-028 each FailureEntry has a constraint, a location and messages", asyn
   assert.ok(failures[0].messages.length > 0);
   assert.ok(failures[0].messages[0].includes(failures[0].constraint!));
 });
+
+test("PRS-026 PRS-027 checkRemoteConstraints applies the version rule in each strict mode", async () => {
+  const target = JSON.parse(new TextDecoder().decode(remoteKeyBytes)) as {
+    "system-security-plan": { metadata: Record<string, unknown> };
+  };
+  target["system-security-plan"].metadata["oscal-version"] = "2.0.0";
+  const bytes = new TextEncoder().encode(JSON.stringify(target));
+  const document = plan("ssp-remote-satisfied.json");
+
+  const strict = recordingResolver(targetAnswer(bytes));
+  await assert.rejects(
+    checkRemoteConstraints(document, { resolver: strict.resolver, strict: true }),
+    (error: unknown) => {
+      assert.ok(error instanceof ParseError);
+      assert.deepEqual(
+        error.failures.map((failure) => failure.location),
+        ["$['system-security-plan']['metadata']['oscal-version']"],
+      );
+      assert.deepEqual(error.version, { declared: "2.0.0", active: "1.2.3" });
+      return true;
+    },
+  );
+  assert.deepEqual(strict.requests, ["https://example.org/l/ssp.json"]);
+
+  const nonStrict = recordingResolver(targetAnswer(bytes));
+  assert.deepEqual(await checkRemoteConstraints(document, { resolver: nonStrict.resolver, strict: false }), []);
+  assert.deepEqual(nonStrict.requests, ["https://example.org/l/ssp.json"]);
+});

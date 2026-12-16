@@ -200,9 +200,14 @@ export function documentValidators(rootKey: string): Validators {
 
 /**
  * The one root key of the input (stage 4 of a parse). Throws for no root key, for two or more, and for a typed
- * mismatch.
+ * mismatch. The optional `version` is the version property (PRS-027) that the `DocumentTypeMismatchError` carries. The
+ * caller decides whether the property applies.
  */
-export function rootKeyOf(value: unknown, expected?: string | readonly string[]): string {
+export function rootKeyOf(
+  value: unknown,
+  expected?: string | readonly string[],
+  version?: { declared: string; active: string },
+): string {
   const found =
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? Object.keys(value).filter((key) => rootKeys.includes(key))
@@ -214,7 +219,7 @@ export function rootKeyOf(value: unknown, expected?: string | readonly string[])
   }
   if (expected !== undefined) {
     const allowed = typeof expected === "string" ? [expected] : expected;
-    if (!allowed.includes(found[0])) throw new DocumentTypeMismatchError(allowed.join(" or "), found[0]);
+    if (!allowed.includes(found[0])) throw new DocumentTypeMismatchError(allowed.join(" or "), found[0], version);
   }
   return found[0];
 }

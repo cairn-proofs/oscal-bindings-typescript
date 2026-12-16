@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { parseAllDocuments } from "yaml";
 import { NotFoundError, ParseError, ReadError } from "../src/errors.ts";
 import type { CatalogDocument, ComponentDefinitionDocument } from "../src/generated/oscal.ts";
-import { parse, parseYaml, parseYamlFile } from "../src/parse.ts";
+import { parse, parseTarget, parseYaml, parseYamlFile } from "../src/parse.ts";
 import { serializeYaml } from "../src/serialize.ts";
 import { yamlToJson } from "../src/yaml.ts";
 import { canonicalize } from "./support/canonical-json.ts";
@@ -356,4 +356,52 @@ test("YML-003 a repeated YAML key still gives the message of the YAML reader", (
   assert.deepEqual(error.failures, []);
   assert.equal(error.limit, undefined);
   assert.match(error.message, /a mapping holds the same key two times/);
+});
+
+const versionLocation = "$['catalog']['metadata']['oscal-version']";
+
+test("PRS-026 parseYaml rejects another major version with the version entry and no version property", () => {
+  const input = catalog().replace("oscal-version: 1.2.3", "oscal-version: 2.0.0");
+  const error = parseError(() => parseYaml(input));
+  assert.equal(error.failures.length, 1);
+  assert.equal(error.failures[0].location, versionLocation);
+  assert.equal(error.version, undefined);
+});
+
+test("PRS-027 a parse error of a YAML input of another release carries no version property", () => {
+  const input = catalog("  not-a-member: 1\n").replace("oscal-version: 1.2.3", "oscal-version: 1.2.2");
+  assert.equal(parseError(() => parseYaml(input)).version, undefined);
+  assert.equal(parseError(() => parseYaml(input.replace("1.2.2", "2.0.0"))).version, undefined);
+});
+
+test("PRS-026 PRS-027 parseTarget gives the version property for a JSON target and none for a YAML target", () => {
+  const asJson = JSON.stringify({
+    catalog: {
+      uuid: "2f6e5c2a-6b0e-4b8e-9a3e-1c7d0b5f4a10",
+      metadata: { title: "t", "last-modified": "2024-01-02T03:04:05Z", version: "1", "oscal-version": "2.0.0" },
+    },
+  });
+  const jsonError = parseError(() => parseTarget(new TextEncoder().encode(asJson), ["catalog"]));
+  assert.equal(jsonError.failures[0].location, versionLocation);
+  assert.deepEqual(jsonError.version, { declared: "2.0.0", active: "1.2.3" });
+  const asYaml = catalog().replace("oscal-version: 1.2.3", "oscal-version: 2.0.0");
+  const yamlError = parseError(() => parseTarget(new TextEncoder().encode(asYaml), ["catalog"]));
+  assert.equal(yamlError.failures[0].location, versionLocation);
+  assert.equal(yamlError.version, undefined);
+});
+
+test("PRS-026 PRS-027 parseYamlFile rejects another major version with no version property", () => {
+  const input = catalog().replace("oscal-version: 1.2.3", "oscal-version: 2.0.0");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oscal-yaml-version-"));
+  try {
+    const file = path.join(dir, "catalog.yaml");
+    fs.writeFileSync(file, input);
+    const error = parseError(() => parseYamlFile(file));
+    assert.equal(error.failures.length, 1);
+    assert.equal(error.failures[0].location, versionLocation);
+    assert.equal(error.limit, undefined);
+    assert.equal(error.version, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

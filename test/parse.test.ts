@@ -250,3 +250,196 @@ test("300 levels with a dropped deep member and an earlier repeated key give the
   assertDepthError(() => parse(input));
   assert.equal(isValid(input), false);
 });
+
+/** The `metadata` of a minimal catalog with the given `oscal-version`. */
+const versionMetadata = (version: unknown) => ({
+  title: "t",
+  "last-modified": "2024-01-02T03:04:05Z",
+  version: "1",
+  "oscal-version": version,
+});
+const catalogUuid = "2f6e5c2a-6b0e-4b8e-9a3e-1c7d0b5f4a10";
+const versionLocation = "$['catalog']['metadata']['oscal-version']";
+/** A minimal catalog with the given `oscal-version` and the given members after `metadata`. */
+const catalogOf = (version: unknown, extra: Record<string, unknown> = {}) =>
+  JSON.stringify({ catalog: { uuid: catalogUuid, metadata: versionMetadata(version), ...extra } });
+/** The error that `run` throws. Fails the test when `run` does not throw. */
+function thrown(run: () => unknown): ParseError {
+  try {
+    run();
+  } catch (error) {
+    assert.ok(error instanceof ParseError, String(error));
+    return error;
+  }
+  assert.fail("the operation did not throw");
+}
+
+test("PRS-026.01 PRS-027.01 a catalog of major version 2 is a parse error with one entry and the version property", () => {
+  const error = thrown(() => parse(catalogOf("2.0.0")));
+  assert.equal(error.category, "parse-error");
+  assert.equal(error.failures.length, 1);
+  assert.equal(error.failures[0].location, versionLocation);
+  assert.deepEqual(error.version, { declared: "2.0.0", active: "1.2.3" });
+  assert.equal(error.limit, undefined);
+});
+
+test("PRS-026.02 each other major number is a parse error, and a same-major value parses", () => {
+  for (const version of ["0.9.0", "10.0.0", "2.0.0-rc1", "2"]) {
+    assert.equal(thrown(() => parse(catalogOf(version))).failures[0].location, versionLocation, version);
+    assert.equal(isValid(catalogOf(version)), false, version);
+  }
+  for (const version of ["1.0.0", "1.1.3", "1.3.0", "1.0.0-rc2", "1.0.0-milestone1", "1.2", "abc"]) {
+    assert.doesNotThrow(() => parse(catalogOf(version)), version);
+    assert.equal(isValid(catalogOf(version)), true, version);
+  }
+});
+
+test("PRS-026.05 isValid is false for another major version and does not throw", () => {
+  assert.equal(isValid(catalogOf("2.0.0")), false);
+  assert.equal(isValid(new TextEncoder().encode(catalogOf("2.0.0"))), false);
+});
+
+test("PRS-026.06 a revisions entry of another major version does not make a parse error", () => {
+  const input = JSON.stringify({
+    catalog: {
+      uuid: catalogUuid,
+      metadata: { ...versionMetadata("1.2.3"), revisions: [{ version: "1", "oscal-version": "2.0.0" }] },
+    },
+  });
+  assert.doesNotThrow(() => parse(input));
+});
+
+test("PRS-026 the version entry is the first entry, before the other faults", () => {
+  const error = thrown(() => parse(catalogOf("2.0.0", { "not-a-member": 1, back: 2 })));
+  assert.ok(error.failures.length >= 2);
+  assert.equal(error.failures[0].location, versionLocation);
+  assert.ok(error.failures.slice(1).every((entry) => entry.location !== versionLocation));
+  assert.deepEqual(error.version, { declared: "2.0.0", active: "1.2.3" });
+});
+
+test("PRS-021 PRS-026 a value with the schema fault and the version fault is one entry", () => {
+  const error = thrown(() => parse(catalogOf("2 ")));
+  assert.equal(error.failures.length, 1);
+  assert.equal(error.failures[0].location, versionLocation);
+  assert.equal(error.failures[0].messages.length, 2);
+  assert.match(error.failures[0].messages[0], /major version of the oscal-version 2 /);
+  assert.deepEqual(error.version, { declared: "2 ", active: "1.2.3" });
+});
+
+test("PRS-015 PRS-026 a document of another major version gets no constraint entry", () => {
+  const groups = [
+    { id: "a", title: "g" },
+    { id: "a", title: "g2" },
+  ];
+  assert.ok(thrown(() => parse(catalogOf("1.2.3", { groups }))).failures.every((entry) => entry.constraint !== undefined));
+  const error = thrown(() => parse(catalogOf("2.0.0", { groups })));
+  assert.equal(error.failures.length, 1);
+  assert.equal(error.failures[0].constraint, undefined);
+  assert.equal(error.failures[0].location, versionLocation);
+});
+
+test("PRS-027.02 a constraint failure of a 1.2.2 document carries the version property", () => {
+  const groups = [
+    { id: "a", title: "g" },
+    { id: "a", title: "g2" },
+  ];
+  const error = thrown(() => parse(catalogOf("1.2.2", { groups })));
+  assert.ok(error.failures.length > 0 && error.failures.every((entry) => entry.constraint !== undefined));
+  assert.deepEqual(error.version, { declared: "1.2.2", active: "1.2.3" });
+});
+
+test("PRS-027.02 a schema failure of a 1.2.2 document carries the version property", () => {
+  const error = thrown(() => parse(catalogOf("1.2.2", { "not-a-member": 1 })));
+  assert.deepEqual(error.version, { declared: "1.2.2", active: "1.2.3" });
+});
+
+test("PRS-027.03 a parse error of a 1.2.3 document does not carry the version property", () => {
+  assert.equal(thrown(() => parse(catalogOf("1.2.3", { "not-a-member": 1 }))).version, undefined);
+});
+
+test("PRS-027.04 PRS-027.05 an input that is not JSON, or has no declared version, carries no version property", () => {
+  assert.equal(thrown(() => parse("{")).version, undefined);
+  const noVersion = JSON.stringify({ catalog: { uuid: catalogUuid, metadata: { title: "t" } } });
+  assert.equal(thrown(() => parse(noVersion)).version, undefined);
+  const nonString = thrown(() => parse(catalogOf(2)));
+  assert.equal(nonString.version, undefined);
+  assert.ok(nonString.failures.every((entry) => !entry.messages.some((message) => /major version/.test(message))));
+});
+
+test("PRS-027.06 a parse error with a limit carries no version property", () => {
+  const deepCatalog = `{"catalog":{"metadata":{"oscal-version":"2.0.0"},"x":${deep(300)}}}`;
+  const error = thrown(() => parse(deepCatalog));
+  assert.equal(error.limit, "nesting-depth");
+  assert.equal(error.version, undefined);
+});
+
+test("PRS-027 a repeated key or a lone surrogate gives no version property, for a document of another major version", () => {
+  const repeated = '{"catalog":{"metadata":{"oscal-version":"2.0.0"},"x":1,"x":2}}';
+  const surrogate = '{"catalog":{"metadata":{"oscal-version":"2.0.0"},"x":"\\ud800"}}';
+  for (const input of [repeated, surrogate]) {
+    const error = thrown(() => parse(input));
+    assert.equal(error.version, undefined, input);
+    assert.ok(error.failures.every((entry) => entry.location !== versionLocation), input);
+    assert.equal(isValid(input), false, input);
+  }
+});
+
+test("ERR-005 PRS-027 a typed mismatch carries the version property when it applies", () => {
+  const input = catalogOf("2.0.0");
+  assert.throws(
+    () => parseProfile(input),
+    (e) =>
+      e instanceof DocumentTypeMismatchError &&
+      e.failures.length === 0 &&
+      e.version?.declared === "2.0.0" &&
+      e.version?.active === "1.2.3",
+  );
+  assert.throws(
+    () => parseProfile(catalogOf("1.2.3")),
+    (e) => e instanceof DocumentTypeMismatchError && e.version === undefined,
+  );
+  assert.throws(
+    () => parseProfile('{"profile":{"metadata":{}},"catalog":{}}'),
+    (e) => e instanceof ParseError && !(e instanceof DocumentTypeMismatchError) && e.version === undefined,
+  );
+});
+
+test("PRS-026 the typed parsers and parseFile reject another major version", () => {
+  const input = catalogOf("2.0.0");
+  assert.throws(() => parseCatalog(input), (e) => e instanceof ParseError && e.failures[0].location === versionLocation);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oscal-version-"));
+  try {
+    const file = path.join(dir, "catalog.json");
+    fs.writeFileSync(file, input);
+    assert.throws(
+      () => parseFile(file),
+      (e) => e instanceof ParseError && e.failures[0].location === versionLocation && e.version?.declared === "2.0.0",
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("PRS-026 PRS-027 each typed parser rejects its document type at another major version", () => {
+  for (const rootKey of Object.keys(typedParsers) as (keyof typeof typedParsers)[]) {
+    const c = validCases.find((candidate) => candidate["document-type"] === rootKey);
+    assert.ok(c, `no valid corpus document for ${rootKey}`);
+    const document = JSON.parse(read(c).toString("utf8")) as Record<
+      string,
+      { metadata: Record<string, unknown> }
+    >;
+    document[rootKey].metadata["oscal-version"] = "2.0.0";
+    const error = thrown(() => typedParsers[rootKey](JSON.stringify(document)));
+    assert.equal(error.failures.length, 1, rootKey);
+    assert.equal(error.failures[0].location, `$['${rootKey}']['metadata']['oscal-version']`, rootKey);
+    assert.deepEqual(error.version, { declared: "2.0.0", active: "1.2.3" }, rootKey);
+  }
+});
+
+test("PRS-027 the version property uses the exact text of the active release", () => {
+  const error = thrown(() => parse(catalogOf("1.2.3 ")));
+  assert.deepEqual(error.version, { declared: "1.2.3 ", active: "1.2.3" });
+  assert.equal(error.failures.length, 1);
+  assert.equal(error.failures[0].location, versionLocation);
+  assert.ok(error.failures[0].messages.every((message) => !/major version/.test(message)));
+});
