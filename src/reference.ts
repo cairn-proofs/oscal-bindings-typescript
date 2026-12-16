@@ -15,11 +15,12 @@ import {
   ParseError,
   ReadError,
   ReferenceResolutionError,
+  ResolutionError,
 } from "./errors.ts";
 import type { BackMatterResource, OscalDocument } from "./generated/oscal.ts";
 import { checkJsonText } from "./json-text.ts";
 import { normalizedPath, parseNormalizedPath, type Segment } from "./location.ts";
-import { declaredVersionOf, versionPropertyOf } from "./oscal-version.ts";
+import { declaredVersionOf, otherMajor, otherMajorMessage, versionPropertyOf } from "./oscal-version.ts";
 import { parseTarget } from "./parse.ts";
 import { decodeText } from "./text.ts";
 import { resolveHref } from "./uri.ts";
@@ -232,6 +233,12 @@ const skippedBeforeTarget = new Set([0x20, 0x09, 0x0a, 0x0d]);
  * Parses a target with the schema check only, as the corpus runner does for an import of `resolveProfile` (D4 of
  * implement-profile-resolution). The steps are the steps of `parseTarget`, without the constraint manifest and without
  * the version fault of PRS-026. A parse error carries the version property as in `parseTarget` (PRS-027).
+ *
+ * A parsed value whose declared `oscal-version` has another major number than the active release gives a
+ * `ResolutionError` (PRR-041), and not a `ParseError`. The check runs after the depth limit, the repeated key scan
+ * and the lone surrogate scan, so a failure of one of those stays a `ParseError`. It runs before the root key check
+ * and the schema check, so the failure of those for such a value is a `ResolutionError` too. A text that no parse
+ * reads gives a `ParseError`, because it has no declared version. Only `resolveImportTarget` calls this function.
  */
 function parseTargetSchemaOnly(bytes: Uint8Array, allowed: readonly string[]): OscalDocument {
   let start = 0;
@@ -250,7 +257,9 @@ function parseTargetSchemaOnly(bytes: Uint8Array, allowed: readonly string[]): O
     }
     if (exceedsDepthLimit(value)) throw new ParseError(depthLimitMessage, [], { limit: "nesting-depth" });
     checkJsonText(text);
-    const version = versionPropertyOf(declaredVersionOf(value), json);
+    const declared = declaredVersionOf(value);
+    if (otherMajor(declared)) throw new ResolutionError(otherMajorMessage(declared!));
+    const version = versionPropertyOf(declared, json);
     const rootKey = rootKeyOf(value, allowed, version);
     if (!passes(documentValidators(rootKey).failFast, value)) {
       const failures = collectSelected(documentValidators(rootKey).full, value);

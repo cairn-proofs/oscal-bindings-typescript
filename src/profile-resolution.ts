@@ -1,5 +1,5 @@
 /**
- * Profile resolution (PRR-001 to PRR-050). `resolveProfile` resolves a parsed profile and each import to one catalog.
+ * Profile resolution (PRR-001 to PRR-053). `resolveProfile` resolves a parsed profile and each import to one catalog.
  * The only input path is the resolver that the caller gives.
  */
 import { datatypeGrammars } from "./datatypes.ts";
@@ -18,6 +18,7 @@ import type {
 } from "./generated/oscal.ts";
 import schema from "./generated/oscal-complete-schema.json" with { type: "json" };
 import { normalizedPath } from "./location.ts";
+import { declaredVersionOf, otherMajor, otherMajorMessage } from "./oscal-version.ts";
 import { isPlainObject } from "./profile-model.ts";
 import { merge, looseParamPool } from "./profile-merge.ts";
 import { modify } from "./profile-modify.ts";
@@ -206,8 +207,14 @@ export async function resolveBody(
  * It rejects with a `TypeError` for an argument of the wrong type or form (PRR-001.03), an `AccessError` when the
  * document is not a profile (PRR-001.02), the error of the import step (`AccessError`, `ReferenceResolutionError`,
  * `NotFoundError`, `ReadError`, `IntegrityError`, `ParseError` or `DocumentTypeMismatchError`), a
- * `ResolutionError` for an import cycle, an `oscal-version` that cannot resolve, or a result that fails the catalog
- * schema (PRR-002, PRR-027, PRR-031, PRR-040 to PRR-042), or the error of the resolver.
+ * `ResolutionError` for an import cycle, for an `oscal-version` of the profile or of an import with another major
+ * number than the active release, or for a result that fails the catalog schema (PRR-002, PRR-031, PRR-040 to
+ * PRR-042), or the error of the resolver. The major number check of the profile runs before the first import. For an
+ * import it runs after the limits of PRS-010, the repeated key scan and the lone surrogate scan, so an import that
+ * fails the schema gives a `ResolutionError` when its `oscal-version` has another major number (PRR-041). An
+ * `oscal-version` that is not three integers of ASCII digits with no leading zero takes no part in the version of the
+ * result (PRR-027). That alone is not an error, but the major number check still applies, so `2.0.0-rc1` gives a
+ * `ResolutionError`.
  */
 export async function resolveProfile(
   profile: OscalDocument,
@@ -218,6 +225,8 @@ export async function resolveProfile(
     throw new AccessError(rootKey, `resolveProfile takes a profile, but the document is a ${rootKey}`);
   }
   const body = (profile as ProfileDocument).profile;
+  const declared = declaredVersionOf(profile);
+  if (otherMajor(declared)) throw new ResolutionError(otherMajorMessage(declared!));
   const chain: ChainEntry[] = [
     {
       uuid: typeof body.uuid === "string" ? body.uuid : "",

@@ -22,7 +22,7 @@ number or a boolean costs more than its JSON form. The check of the tree of text
 runs one time or more. The JSON checks run again on the result. A document with no number and no boolean has no
 conversion pass. A valid document also gets the check of the constraint manifest. This check adds a cost that grows
 with the size of the document. For a catalog of 10 MiB it adds about 70 ms, and a document of 22 KiB or less takes
-less than 1 ms. [PERFORMANCE.md](../PERFORMANCE.md) has the numbers.
+less than 1 ms. [PERFORMANCE.md](PERFORMANCE.md) has the numbers.
 `resolveImport`, `resolveDocumentLink` and `checkRemoteConstraints` parse the bytes of a target as `parse` does. The
 caller caps the bytes that the resolver returns, and a `base64` value of a resource has no size limit.
 **What you lose.** Your service can become unavailable.

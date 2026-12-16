@@ -217,7 +217,7 @@ test("add with by-id starting and ending targets the object and replaces its tit
   assert.deepEqual(body.controls?.[0].parts?.[0].parts?.map((part) => part.id), ["first", "child", "last"]);
 });
 
-test("add with by-id before and after places the contents in the parent and titles the parent", () => {
+test("PRR-052.03 add with by-id before and after places the contents in the parent and changes no title", () => {
   const body = bodyWith({
     controls: [
       {
@@ -255,12 +255,31 @@ test("add with by-id before and after places the contents in the parent and titl
     ],
   });
   const part = body.controls?.[0].parts?.[0];
-  assert.equal(part?.title, "Parent new");
+  assert.equal(part?.title, "Parent");
+  assert.equal(part?.parts?.[2].title, undefined);
   assert.deepEqual(part?.parts?.map((item) => item.id), ["before", "inserted", "target"]);
   assert.deepEqual(part?.props, [
     { name: "new", value: "2" },
     { name: "existing", value: "1" },
   ]);
+});
+
+test("PRR-052.02 add with by-id and a title ignores the title for a param target", () => {
+  const body = bodyWith({
+    controls: [{ id: "a", title: "A", params: [{ id: "p1", label: "L" }] }],
+  });
+  modify(body, {
+    alters: [
+      {
+        "control-id": "a",
+        adds: [{ "by-id": "p1", position: "starting", title: "ignored", props: [{ name: "n", value: "v" }] }],
+      },
+    ],
+  });
+  assert.deepEqual(body.controls?.[0].params, [
+    { id: "p1", label: "L", props: [{ name: "n", value: "v" }] },
+  ]);
+  assert.equal(body.controls?.[0].title, "A");
 });
 
 test("an alter with no target or an add with no target has no effect", () => {

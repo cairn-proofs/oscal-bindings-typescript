@@ -57,18 +57,32 @@ export function versionPropertyOf(declared: string | undefined, json: boolean): 
 }
 
 /**
+ * Whether a declared version has another major number than the active release (PRS-026, PRR-041). Returns `false` when
+ * `declared` is `undefined` or has no major number. The function throws nothing.
+ */
+export function otherMajor(declared: string | undefined): boolean {
+  if (declared === undefined) return false;
+  const major = majorOf(declared);
+  return major !== undefined && major !== majorOf(OSCAL_RELEASE);
+}
+
+/**
+ * The message for a declared version that `otherMajor` accepts (PRS-026, PRR-041). The text is the same for the
+ * failure entry of a parse and for the `ResolutionError` of a profile resolution.
+ */
+export function otherMajorMessage(declared: string): string {
+  return `the major version of the oscal-version ${declared} is not the major version of the release ${OSCAL_RELEASE}`;
+}
+
+/**
  * The failure entry of a declared version whose major number is not the major number of the active release
  * (PRS-026). Returns `undefined` when `declared` is `undefined`, has no major number, or has the major number of the
  * active release. The location is the `oscal-version` of the `metadata` of the document at `rootKey`.
  */
 export function versionFault(rootKey: string, declared: string | undefined): FailureEntry | undefined {
-  if (declared === undefined) return undefined;
-  const major = majorOf(declared);
-  if (major === undefined || major === majorOf(OSCAL_RELEASE)) return undefined;
+  if (declared === undefined || !otherMajor(declared)) return undefined;
   return {
     location: normalizedPath([rootKey, "metadata", "oscal-version"]),
-    messages: [
-      `the major version of the oscal-version ${declared} is not the major version of the release ${OSCAL_RELEASE}`,
-    ],
+    messages: [otherMajorMessage(declared)],
   };
 }

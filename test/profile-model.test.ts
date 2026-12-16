@@ -57,6 +57,41 @@ test("the markup set holds the markup property names, and no name is markup in o
   }
 });
 
+test("PRR-053 the markup set holds prose and does not hold value", () => {
+  assert.ok(markupProperties.has("prose"));
+  assert.ok(!markupProperties.has("value"));
+});
+
+test("PRR-053 no property name is markup in some definitions of the schema and not in others", () => {
+  const markupRefs = new Set(["#/definitions/MarkupLineDatatype", "#/definitions/MarkupMultilineDatatype"]);
+  const definitions = (schema as { definitions: unknown }).definitions as Record<string, { $ref?: string }>;
+  // A property can reach a markup datatype through an alias definition, as `remarks` does.
+  const reachesMarkup = (ref: string | undefined): boolean =>
+    ref !== undefined && (markupRefs.has(ref) || reachesMarkup(definitions[ref.slice("#/definitions/".length)]?.$ref));
+  const isMarkup = (node: unknown): boolean => {
+    const record = node as { $ref?: string; items?: { $ref?: string } };
+    return [record.$ref, record.items?.$ref].some(reachesMarkup);
+  };
+  const statuses = new Map<string, Set<boolean>>();
+  const visit = (node: unknown): void => {
+    if (node === null || typeof node !== "object") return;
+    const properties = (node as { properties?: unknown }).properties;
+    if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) {
+      for (const [name, propertySchema] of Object.entries(properties)) {
+        const seen = statuses.get(name) ?? new Set<boolean>();
+        seen.add(isMarkup(propertySchema));
+        statuses.set(name, seen);
+      }
+    }
+    for (const value of Object.values(node)) visit(value);
+  };
+  visit(schema);
+  const mixed = [...statuses].filter(([, seen]) => seen.size > 1).map(([name]) => name);
+  assert.deepEqual(mixed, []);
+  assert.ok(statuses.get("prose")?.has(true));
+  assert.ok(statuses.get("remarks")?.has(true));
+});
+
 test("keepAlways reads a prop with name keep and value always", () => {
   assert.equal(keepAlways({ props: [{ name: "keep", value: "always" }] }), true);
   assert.equal(keepAlways({ props: [{ name: "keep", value: "sometimes" }] }), false);

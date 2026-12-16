@@ -1,9 +1,13 @@
 /**
- * Benchmarks parsing and serialization, on the happy path and on the error path, for speed and for memory.
+ * Benchmarks parsing, serialization, validation, YAML and profile resolution, on the happy path and on the error path,
+ * for speed and for memory.
  *
- * The inputs are the documents of the pinned spec artifact corpus, so each run measures the same bytes. Each case
- * checks its own outcome before it is timed: a valid input must not throw, and an invalid input must throw an
- * `OscalError`. A case that does the wrong thing fails the run, so a number never describes the wrong work.
+ * The inputs are the documents of the pinned spec artifact corpus, the NIST SP 800-53 rev5 catalog, and documents that
+ * this file generates, so each run measures the same bytes. Each case checks its own outcome before it is timed, for
+ * example that a valid input does not throw and that an invalid input throws an `OscalError`. A case that does the wrong
+ * thing fails the run, so a number never describes the wrong work.
+ *
+ * The large inputs run after all other cases, so they do not change the heap that the other cases run in.
  *
  * Measures for each case:
  *
@@ -36,8 +40,10 @@ import { parseArgs } from "node:util";
 import v8 from "node:v8";
 import vm from "node:vm";
 import { OscalError } from "../src/errors.ts";
-import { parse, parseCatalog } from "../src/parse.ts";
-import { serialize } from "../src/serialize.ts";
+import { isValid, parse, parseCatalog, parseYaml } from "../src/parse.ts";
+import { checkRemoteConstraints } from "../src/remote-constraints.ts";
+import { serialize, serializeYaml } from "../src/serialize.ts";
+import { validateElement } from "../src/validate-element.ts";
 import { resolveProfile } from "../src/profile-resolution.ts";
 import type { OscalDocument } from "../src/generated/oscal.ts";
 import { artifactPaths, ensureSpecArtifact, SPEC_ARTIFACT_VERSION } from "./spec-artifact.ts";
@@ -65,7 +71,18 @@ const INVALID = [
   "many-failures",
 ] as const;
 
-type Group = "Parse, valid input" | "Serialize, valid input" | "Parse, invalid input" | "Resolve profile";
+/** The groups of the report, in the order of the tables. */
+const GROUPS = [
+  "Parse, valid input",
+  "Serialize, valid input",
+  "Parse, invalid input",
+  "Validate",
+  "YAML",
+  "Resolve profile",
+  "Large input",
+] as const;
+
+type Group = (typeof GROUPS)[number];
 
 export interface Result {
   /** Stable key of the case, used to match a run against a baseline. */
@@ -92,8 +109,10 @@ export interface Report {
   settings: { samples: number; sampleMs: number };
   /** One-time costs of the first parse of a type, from one sample each, so rough. Names: catalog, then profile. */
   coldStartMs: { firstType: number; nextType: number };
-  /** The peak resident set size of the whole process, in bytes. It includes the benchmark itself. */
+  /** The peak resident set size of the whole process before the large inputs, in bytes. It includes the benchmark. */
   peakRssBytes: number;
+  /** The same after the large inputs. A report of an earlier version of this script does not have it. */
+  peakRssLargeBytes?: number;
   results: Result[];
 }
 
@@ -206,6 +225,10 @@ interface Case {
   /** Throws when the case does not do what its group says. Runs once, before the timing. */
   check: () => void;
   withRetained?: boolean;
+  /** True when `op` returns a promise. */
+  async?: boolean;
+  /** A large input. It gets fewer samples, and its retained heap comes from one kept result for each trial. */
+  large?: boolean;
 }
 
 function fail(message: string): never {
@@ -342,6 +365,7 @@ async function buildCases(): Promise<Case[]> {
       group: "Resolve profile",
       name,
       bytes: catalog.byteLength,
+      async: true,
       op,
       check: async () => {
         const result = await op();
@@ -351,7 +375,232 @@ async function buildCases(): Promise<Case[]> {
       },
     });
   }
+  cases.push(...validationCases(documents, nistCatalogBytes), ...yamlCases(documents));
   return cases;
+}
+
+/** The size of the JSON text of a value. */
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+/**
+ * `isValid`, `validateElement` and `checkRemoteConstraints`. `isValid` stops at the first fault, so the difference from
+ * `parse` on the same invalid input is the cost of the failure report.
+ */
+function validationCases(documents: string, nistCatalog: Uint8Array): Case[] {
+  const read = (...segments: string[]) => fs.readFileSync(path.join(documents, ...segments), "utf8");
+  const cases: Case[] = [];
+  const documentCases: Array<["valid" | "invalid", string]> = [
+    ["valid", "catalog"],
+    ["valid", "system-security-plan"],
+    ["invalid", "missing-required-field"],
+    ["invalid", "many-failures"],
+  ];
+  for (const [kind, name] of documentCases) {
+    const input = read(kind, `${name}.json`);
+    cases.push({
+      group: "Validate",
+      name: `isValid ${name}`,
+      bytes: Buffer.byteLength(input),
+      op: () => isValid(input),
+      check: () => {
+        if (isValid(input) !== (kind === "valid")) fail(`isValid of ${name} gave the wrong result`);
+      },
+    });
+  }
+
+  // The first control of the NIST catalog (AC-1) is a real element. The faulty ones are generated.
+  const control = JSON.parse(new TextDecoder().decode(nistCatalog)).catalog.groups[0].controls[0] as unknown;
+  const elements: Array<[string, unknown, number]> = [
+    ["control", control, 0],
+    ["control with 1 fault", { id: "ac-1" }, 1],
+    ["control with 100 faults", { id: "ac-1", title: "t", props: Array.from({ length: 100 }, () => ({ name: "x" })) }, 100],
+  ];
+  for (const [name, element, faults] of elements) {
+    cases.push({
+      group: "Validate",
+      name: `validateElement ${name}`,
+      bytes: jsonBytes(element),
+      op: () => validateElement("control", element),
+      check: () => {
+        const result = validateElement("control", element);
+        if (result.failures.length !== faults) fail(`${name} gave ${result.failures.length} faults`);
+      },
+    });
+  }
+
+  const plan = JSON.parse(read("resolution", "ssp-remote-satisfied.json")) as OscalDocument;
+  const target = new Uint8Array(fs.readFileSync(path.join(documents, "resolution", "ssp-leveraged-remote-key.json")));
+  const check = () =>
+    checkRemoteConstraints(plan, { strict: true, resolver: (uri) => ({ bytes: target, retrievalUri: uri }) });
+  cases.push({
+    group: "Validate",
+    name: "checkRemoteConstraints (one remote target)",
+    bytes: jsonBytes(plan),
+    async: true,
+    op: check,
+    check: async () => {
+      const failures = await check();
+      if (failures.length !== 0) fail(`checkRemoteConstraints gave ${failures.length} failures`);
+    },
+  });
+  return cases;
+}
+
+/** `parseYaml` and `serializeYaml` on the YAML documents of the corpus. */
+function yamlCases(documents: string): Case[] {
+  return ["catalog", "system-security-plan"].flatMap((name): Case[] => {
+    const input = fs.readFileSync(path.join(documents, "valid", `${name}.yaml`), "utf8");
+    const document = parseYaml(input);
+    const output = serializeYaml(document);
+    return [
+      {
+        group: "YAML",
+        name: `parseYaml ${name}`,
+        bytes: Buffer.byteLength(input),
+        op: () => parseYaml(input),
+        check: () => void parseYaml(input),
+      },
+      {
+        group: "YAML",
+        name: `serializeYaml ${name}`,
+        bytes: Buffer.byteLength(output),
+        op: () => serializeYaml(document),
+        check: () => void parseYaml(output),
+      },
+    ];
+  });
+}
+
+// --- Large inputs --------------------------------------------------------------------------------------------------
+
+/** The fault counts and the item counts of the generated documents. */
+const FAULT_COUNTS = [1_000, 10_000];
+const ITEMS = 20_000;
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const METADATA = { title: "t", "last-modified": "2026-01-02T00:00:00Z", version: "1", "oscal-version": "1.2.3" };
+const items = <T>(count: number, make: (i: number) => T): T[] => Array.from({ length: count }, (_, i) => make(i));
+
+/**
+ * The full NIST catalog, documents with many faults, and catalogs with a shape that once made a profile resolution
+ * take quadratic time. With a linear resolution, each of the last cases takes well under a second.
+ */
+async function buildLargeCases(): Promise<Case[]> {
+  const nist = new TextDecoder().decode(await ensureNistCatalog());
+  const bytes = Buffer.byteLength(nist);
+  const document = parse(nist) as OscalDocument;
+  const cases: Case[] = [
+    {
+      group: "Large input",
+      name: "parse, NIST rev5 catalog",
+      bytes,
+      op: () => parse(nist),
+      check: () => void parse(nist),
+      withRetained: true,
+    },
+    {
+      group: "Large input",
+      name: "isValid, NIST rev5 catalog",
+      bytes,
+      op: () => isValid(nist),
+      check: () => {
+        if (!isValid(nist)) fail("isValid rejects the NIST catalog");
+      },
+    },
+    {
+      group: "Large input",
+      name: "serialize, NIST rev5 catalog",
+      bytes: Buffer.byteLength(serialize(document)),
+      op: () => serialize(document),
+      check: () => void serialize(document),
+    },
+  ];
+
+  for (const count of FAULT_COUNTS) {
+    // Each prop has no `value`, so each one is one fault.
+    const input = JSON.stringify({
+      catalog: { uuid: uuid(0), metadata: { ...METADATA, props: items(count, () => ({ name: "x" })) } },
+    });
+    const label = `${count.toLocaleString("en-US")} faults`;
+    cases.push(
+      {
+        group: "Large input",
+        name: `parse, ${label}`,
+        bytes: Buffer.byteLength(input),
+        op: () => tryParse(() => parse(input)),
+        check: () => {
+          const error = tryParse(() => parse(input)) as { failures?: unknown[] };
+          if (error.failures?.length !== count) fail(`${label}: parse gave ${error.failures?.length} faults`);
+        },
+      },
+      {
+        group: "Large input",
+        name: `isValid, ${label}`,
+        bytes: Buffer.byteLength(input),
+        op: () => isValid(input),
+        check: () => {
+          if (isValid(input)) fail(`${label}: isValid accepts the input`);
+        },
+      },
+    );
+  }
+
+  const profile = (merge: unknown) =>
+    parse(
+      JSON.stringify({
+        profile: { uuid: uuid(1), metadata: METADATA, imports: [{ href: "catalog.json", "include-all": {} }], merge },
+      }),
+    );
+  const count = ITEMS.toLocaleString("en-US");
+  // Each shape also tests its result, so a case that skips the work that it is for fails the run.
+  type Resolved = { groups?: Array<{ props?: unknown[] }>; "back-matter"?: { resources?: unknown[] } };
+  const shapes: Array<[string, unknown, unknown, (catalog: Resolved) => boolean]> = [
+    [
+      `${count} resources`,
+      // The prop keeps a resource that nothing references.
+      { "back-matter": { resources: items(ITEMS, (i) => ({ uuid: uuid(i + 2), title: "r", props: [{ name: "keep", value: "always" }] })) } },
+      { "as-is": true },
+      (catalog) => catalog["back-matter"]?.resources?.length === ITEMS,
+    ],
+    [
+      `${count} empty groups, as-is`,
+      { groups: items(ITEMS, () => ({ title: "g" })) },
+      { "as-is": true },
+      (catalog) => catalog.groups === undefined,
+    ],
+    [
+      `${count} groups of one id, custom merge`,
+      // Only an included group gives its props. The prop keeps a group that has no control.
+      { groups: items(ITEMS, () => ({ id: "g", title: "g", props: [{ name: "keep", value: "always" }] })) },
+      { custom: { groups: [{ id: "g", title: "g" }] } },
+      (catalog) => catalog.groups?.[0]?.props?.length === ITEMS,
+    ],
+  ];
+  for (const [shape, content, merge, holds] of shapes) {
+    const catalog = new TextEncoder().encode(
+      JSON.stringify({ catalog: { uuid: uuid(0), metadata: METADATA, ...(content as object) } }),
+    );
+    const resolved = profile(merge);
+    const op = () =>
+      resolveProfile(resolved, {
+        baseUri: "https://example.org/profile.json",
+        timestamp: "2026-01-02T00:00:00Z",
+        resolver: (uri) => ({ bytes: catalog, retrievalUri: uri }),
+      });
+    cases.push({
+      group: "Large input",
+      name: `resolveProfile, ${shape}`,
+      bytes: catalog.byteLength,
+      async: true,
+      op,
+      check: async () => {
+        const result = await op();
+        if (!("catalog" in result)) fail(`${shape}: resolveProfile gave no catalog`);
+        if (!holds(result.catalog as Resolved)) fail(`${shape}: the result does not hold what the shape expects`);
+      },
+    });
+  }
+  return cases.map((c) => ({ ...c, large: true }));
 }
 
 /** Runs an operation that is expected to throw. The throw is part of the cost, so it stays inside the timing. */
@@ -429,10 +678,10 @@ export function renderMarkdown(report: Report, baseline?: Report, threshold = 10
         `spread (±%) of both runs together. An allocation change is bold when it is over ${ALLOCATION_LIMIT_PCT}%.`,
     );
   }
-  for (const group of ["Parse, valid input", "Serialize, valid input", "Parse, invalid input", "Resolve profile"] as const) {
+  for (const group of GROUPS) {
     const rows = report.results.filter((r) => r.group === group);
     const hasRetained = rows.some((r) => r.retainedBytes !== undefined);
-    const noThroughput = group === "Parse, invalid input" || group === "Resolve profile";
+    const noThroughput = group !== "Parse, valid input" && group !== "Serialize, valid input" && group !== "YAML";
     const header = ["Case", "Size", "Median", "Ops/s", ...(noThroughput ? [] : ["Throughput"]), "±%", "Allocated/op"];
     if (hasRetained) header.push("Retained/doc");
     if (baseline) header.push("Δ time", "Δ allocated");
@@ -468,8 +717,10 @@ export function renderMarkdown(report: Report, baseline?: Report, threshold = 10
       (baseline ? ` ${delta(cold.firstType, coldBase?.firstType, COLD_LIMIT_PCT)} |` : ""),
     `| First parse of a second document type (profile) | ${cold.nextType.toFixed(1)} ms |` +
       (baseline ? ` ${delta(cold.nextType, coldBase?.nextType, COLD_LIMIT_PCT)} |` : ""),
-    `| Peak resident memory of the process | ${fmtBytes(report.peakRssBytes)} |` +
+    `| Peak resident memory of the process, before the large inputs | ${fmtBytes(report.peakRssBytes)} |` +
       (baseline ? ` ${delta(report.peakRssBytes, baseline.peakRssBytes, COLD_LIMIT_PCT)} |` : ""),
+    `| Peak resident memory of the process, after the large inputs | ${fmtBytes(report.peakRssLargeBytes ?? 0)} |` +
+      (baseline ? ` ${delta(report.peakRssLargeBytes ?? 0, baseline.peakRssLargeBytes, COLD_LIMIT_PCT)} |` : ""),
     "",
     "Allocated/op is the V8 heap that one call allocates. Retained/doc is the heap that one parsed document keeps after a " +
       "garbage collection. Peak resident memory covers the whole process, including this script. `serialize` has no error path.",
@@ -483,25 +734,28 @@ export async function runBenchmark(quick: boolean): Promise<Report> {
   const settings: Settings = quick ? { samples: 3, sampleMs: 10, warmupMs: 20 } : { samples: 20, sampleMs: 50, warmupMs: 300 };
   // Cold start must come first. Every later call finds the validators already compiled.
   const coldStartMs = await coldStart();
-  const cases = await buildCases();
-  for (const c of cases) await c.check();
-
   const results: Result[] = [];
-  for (const c of cases) {
-    const m =
-      c.group === "Resolve profile"
-        ? await measureAsync(c.op as () => Promise<unknown>, settings)
-        : measure(c.op, settings);
-    results.push({
-      id: `${c.group}/${c.name}`,
-      group: c.group,
-      name: c.name,
-      bytes: c.bytes,
-      ...m,
-      ...(c.withRetained ? { retainedBytes: retained(c.op) } : {}),
-    });
-    process.stderr.write(`  ${c.group}: ${c.name}\n`);
-  }
+  const run = async (cases: Case[]) => {
+    for (const c of cases) await c.check();
+    const caseSettings = (c: Case) => (c.large ? { ...settings, samples: Math.min(settings.samples, 7) } : settings);
+    for (const c of cases) {
+      const m = c.async
+        ? await measureAsync(c.op as () => Promise<unknown>, caseSettings(c))
+        : measure(c.op, caseSettings(c));
+      results.push({
+        id: `${c.group}/${c.name}`,
+        group: c.group,
+        name: c.name,
+        bytes: c.bytes,
+        ...m,
+        ...(c.withRetained ? { retainedBytes: c.large ? retained(c.op, 1, 3) : retained(c.op) } : {}),
+      });
+      process.stderr.write(`  ${c.group}: ${c.name}\n`);
+    }
+  };
+  await run(await buildCases());
+  const peakRssBytes = process.resourceUsage().maxRSS * 1024; // Node reports kilobytes.
+  await run(await buildLargeCases());
   return {
     version: 1,
     generatedAt: new Date().toISOString(),
@@ -514,7 +768,8 @@ export async function runBenchmark(quick: boolean): Promise<Report> {
     },
     settings: { samples: settings.samples, sampleMs: settings.sampleMs },
     coldStartMs,
-    peakRssBytes: process.resourceUsage().maxRSS * 1024, // Node reports kilobytes.
+    peakRssBytes,
+    peakRssLargeBytes: process.resourceUsage().maxRSS * 1024,
     results,
   };
 }
