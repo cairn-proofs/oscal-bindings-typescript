@@ -19,6 +19,7 @@ import {
 import type { BackMatterResource, OscalDocument } from "./generated/oscal.ts";
 import { checkJsonText } from "./json-text.ts";
 import { normalizedPath, parseNormalizedPath, type Segment } from "./location.ts";
+import { declaredVersionOf, versionPropertyOf } from "./oscal-version.ts";
 import { parseTarget } from "./parse.ts";
 import { decodeText } from "./text.ts";
 import { resolveHref } from "./uri.ts";
@@ -229,7 +230,8 @@ const skippedBeforeTarget = new Set([0x20, 0x09, 0x0a, 0x0d]);
 
 /**
  * Parses a target with the schema check only, as the corpus runner does for an import of `resolveProfile` (D4 of
- * implement-profile-resolution). The steps are the steps of `parseTarget`, without the constraint manifest.
+ * implement-profile-resolution). The steps are the steps of `parseTarget`, without the constraint manifest and without
+ * the version fault of PRS-026. A parse error carries the version property as in `parseTarget` (PRS-027).
  */
 function parseTargetSchemaOnly(bytes: Uint8Array, allowed: readonly string[]): OscalDocument {
   let start = 0;
@@ -238,7 +240,7 @@ function parseTargetSchemaOnly(bytes: Uint8Array, allowed: readonly string[]): O
     else if (skippedBeforeTarget.has(bytes[start])) start++;
     else break;
   }
-  const parseSchema = (input: string | Uint8Array): unknown => {
+  const parseSchema = (input: string | Uint8Array, json: boolean): unknown => {
     const text = decodeText(input);
     let value: unknown;
     try {
@@ -248,18 +250,18 @@ function parseTargetSchemaOnly(bytes: Uint8Array, allowed: readonly string[]): O
     }
     if (exceedsDepthLimit(value)) throw new ParseError(depthLimitMessage, [], { limit: "nesting-depth" });
     checkJsonText(text);
-    const rootKey = rootKeyOf(value, allowed);
+    const version = versionPropertyOf(declaredVersionOf(value), json);
+    const rootKey = rootKeyOf(value, allowed, version);
     if (!passes(documentValidators(rootKey).failFast, value)) {
       const failures = collectSelected(documentValidators(rootKey).full, value);
-      throw new ParseError(`the ${rootKey} document is not valid at ${failures.length} fault(s)`, failures);
+      throw new ParseError(`the ${rootKey} document is not valid at ${failures.length} fault(s)`, failures, { version });
     }
     return value;
   };
   // The YAML parse gets all the bytes, so that the indentation and the line and column of an error stay as the target
   // has them, as in parseTarget.
-  return (
-    bytes[start] === 0x7b ? parseSchema(bytes.subarray(start)) : parseSchema(yamlToJson(bytes))
-  ) as OscalDocument;
+  const json = bytes[start] === 0x7b;
+  return parseSchema(json ? bytes.subarray(start) : yamlToJson(bytes), json) as OscalDocument;
 }
 
 /** The four outcomes of a resolver call (D3). */

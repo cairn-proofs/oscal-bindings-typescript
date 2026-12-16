@@ -147,6 +147,16 @@ test('security note "Error text": a ParseError carries text of the input documen
   );
 });
 
+test('security note "Error text": the version property carries the declared version of the input', () => {
+  const forged = catalog();
+  forged.catalog.metadata["oscal-version"] = "2\nFAKE LOG LINE";
+  assert.throws(
+    () => parse(JSON.stringify(forged)),
+    (error) => error instanceof ParseError && error.version?.declared === "2\nFAKE LOG LINE",
+    stale("Error text"),
+  );
+});
+
 test('security note "Error text": the message of a ParseError for a YAML syntax error holds lines of the input', () => {
   assert.throws(
     () => parseYaml("catalog: [SECRET-MARKER-123"),

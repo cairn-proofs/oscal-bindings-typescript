@@ -37,22 +37,23 @@ caller caps the bytes that the resolver returns, and a `base64` value of a resou
 ### Error text
 
 **Risk.** An error can contain text that an attacker chose. A `ParseError` carries keys and values of the input document
-in `failures[].messages`. Its `failures[].location` holds only schema names and indexes. A `BuilderError` carries the
-same text of the input of a builder in `failures[].messages`. The `message` of a `ParseError` for a YAML syntax error
-holds lines of the input. An attacker can put long strings, control characters, or markup there. These can fill your
-logs or add fake log lines. If you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in
-`ReadError.cause` (for example `EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their
-permissions, and their absolute paths. The path of a `NotFoundError` or a `ReadError` of a resolve operation can hold a
-URI or an `href` of the document, and `ReadError.cause` can hold the error of the resolver of the caller. The `message`
-of a `ResolutionError` can hold a URI, an `href` or a version from a document.
+in `failures[].messages`. Its `failures[].location` holds only schema names and indexes. The `version.declared` of an
+error is the `oscal-version` text of the input document. A `BuilderError` carries the same text of the input of a
+builder in `failures[].messages`. The `message` of a `ParseError` for a YAML syntax error holds lines of the input. An
+attacker can put long strings, control characters, or markup there. These can fill your logs or add fake log lines. If
+you show `NotFoundError.path`, `ReadError.path`, or the Node file system error in `ReadError.cause` (for example
+`EACCES` and `EISDIR`) to an attacker, it tells them which files exist, their permissions, and their absolute paths. The
+path of a `NotFoundError` or a `ReadError` of a resolve operation can hold a URI or an `href` of the document, and
+`ReadError.cause` can hold the error of the resolver of the caller. The `message` of a `ResolutionError` can hold a URI,
+an `href` or a version from a document.
 
 **What you lose.** Your logs can contain false entries. An attacker can learn the layout of your file system.
 
 **What to do.**
 
-1. Treat `failures[].location`, `failures[].messages`, the `message` of a `ParseError` for a syntax error, the
-   `message` of a `ResolutionError`, `NotFoundError.path`, `ReadError.path`, and the text of the Node file system error
-   in `ReadError.cause` as untrusted.
+1. Treat `failures[].location`, `failures[].messages`, `version.declared`, the `message` of a `ParseError` for a syntax
+   error, the `message` of a `ResolutionError`, `NotFoundError.path`, `ReadError.path`, and the text of the Node file
+   system error in `ReadError.cause` as untrusted.
 2. Do not show this text to an end user. Show a generic message instead.
 3. Write this text to a log. Use `JSON.stringify` and a length cap.
 

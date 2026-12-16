@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AccessError, ReferenceResolutionError, ResolutionError } from "../src/errors.ts";
+import {
+  AccessError,
+  DocumentTypeMismatchError,
+  ParseError,
+  ReferenceResolutionError,
+  ResolutionError,
+} from "../src/errors.ts";
 import type { OscalDocument, Profile } from "../src/generated/oscal.ts";
 import { resolveBody, resolveProfile, type ChainEntry } from "../src/profile-resolution.ts";
 import type { Resolver } from "../src/reference.ts";
@@ -261,4 +267,44 @@ test("a synchronous resolver works", async () => {
     resolver: (uri) => ({ bytes: bytesOf(target), retrievalUri: uri }),
   });
   assert.deepEqual(result.catalog.controls?.map((control) => control.id), ["a"]);
+});
+
+test("PRS-027 a parse error of an import carries the version property for a JSON target of another release", async () => {
+  const profile = profileWith({ imports: [{ href: "https://example.org/c.json", "include-all": {} }] });
+  /** A catalog with a member that the schema does not define, so the schema check of the import fails. */
+  const invalidCatalog = (version: string) => ({
+    catalog: { uuid: otherUuid, metadata: { ...metadata, "oscal-version": version }, "not-a-member": 1 },
+  });
+  const errorOf = async (bytes: Uint8Array): Promise<ParseError> => {
+    const resolver: Resolver = (uri) => ({ bytes, retrievalUri: uri });
+    try {
+      await resolveProfile(profile, withResolver(resolver));
+    } catch (error) {
+      assert.ok(error instanceof ParseError, String(error));
+      return error;
+    }
+    assert.fail("the operation did not throw");
+  };
+
+  assert.deepEqual((await errorOf(bytesOf(invalidCatalog("1.2.2")))).version, { declared: "1.2.2", active: "1.2.3" });
+  assert.equal((await errorOf(bytesOf(invalidCatalog("1.2.3")))).version, undefined);
+
+  const otherType = { "component-definition": { uuid: otherUuid, metadata: { ...metadata, "oscal-version": "1.2.2" } } };
+  const mismatch = await errorOf(bytesOf(otherType));
+  assert.ok(mismatch instanceof DocumentTypeMismatchError);
+  assert.deepEqual(mismatch.version, { declared: "1.2.2", active: "1.2.3" });
+
+  // A YAML target: the first byte is not `{`.
+  const yaml = [
+    "catalog:",
+    `  uuid: ${otherUuid}`,
+    "  metadata:",
+    "    title: t",
+    "    last-modified: 2026-01-01T00:00:00Z",
+    "    version: '1'",
+    "    oscal-version: 1.2.2",
+    "  not-a-member: 1",
+    "",
+  ].join("\n");
+  assert.equal((await errorOf(new TextEncoder().encode(yaml))).version, undefined);
 });

@@ -10,13 +10,15 @@ import { declaredVersionOf, majorOf, versionFault } from "../src/oscal-version.t
 const catalogWith = (metadata: unknown) => ({ catalog: { metadata } });
 
 test("PRS-025.01 the major number of a value", () => {
-  const cases: [string, bigint][] = [
-    ["1.0.0-rc2", 1n],
-    ["1.2", 1n],
-    ["2", 2n],
-    ["2.0.0-rc1", 2n],
-    ["10.0.0", 10n],
-    ["0.9.0", 0n],
+  const cases: [string, string][] = [
+    ["1.0.0-rc2", "1"],
+    ["1.2", "1"],
+    ["2", "2"],
+    ["2.0.0-rc1", "2"],
+    ["10.0.0", "10"],
+    ["0.9.0", "0"],
+    ["01.0.0", "1"],
+    ["00", "0"],
   ];
   for (const [text, major] of cases) assert.equal(majorOf(text), major, text);
 });
@@ -27,7 +29,8 @@ test("PRS-025.02 a value with no major number", () => {
 
 test("PRS-025 a long run of digits gives an exact major number", () => {
   const digits = "123456789012345678901234567890";
-  assert.equal(majorOf(`${digits}.0.0`), BigInt(digits));
+  assert.equal(majorOf(`${digits}.0.0`), digits);
+  assert.equal(majorOf(`000${digits}.0.0`), digits);
 });
 
 test("PRS-025 declaredVersionOf reads the oscal-version of the metadata of the one root key", () => {

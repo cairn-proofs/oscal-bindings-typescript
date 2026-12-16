@@ -28,9 +28,8 @@ import type {
   ProfileDocument,
   SystemSecurityPlanDocument,
 } from "./generated/oscal.ts";
-import { OSCAL_RELEASE } from "./generated/release.ts";
 import { checkJsonText } from "./json-text.ts";
-import { declaredVersionOf, versionFault } from "./oscal-version.ts";
+import { declaredVersionOf, versionFault, versionPropertyOf } from "./oscal-version.ts";
 import { decodeText } from "./text.ts";
 import {
   collectSelected,
@@ -78,8 +77,7 @@ function read(input: Input, expected: string | readonly string[] | undefined, js
   if (exceedsDepthLimit(value)) throw new ParseError(depthLimitMessage, [], { limit: "nesting-depth" });
   checkJsonText(text);
   const declared = declaredVersionOf(value);
-  const version =
-    json && declared !== undefined && declared !== OSCAL_RELEASE ? { declared, active: OSCAL_RELEASE } : undefined;
+  const version = versionPropertyOf(declared, json);
   return { value, rootKey: rootKeyOf(value, expected, version), declared, version };
 }
 
