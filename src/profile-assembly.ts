@@ -24,18 +24,22 @@ import type { ImportedCatalog } from "./profile-resolution.ts";
 /** The namespace of docs/resolved-catalog-uuid.md of the pinned archive. The derivation is not repeated in code. */
 export const RESOLVED_CATALOG_NAMESPACE = "97163b2a-fc30-5474-beff-01068438979c";
 
-const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+/** The comparable `oscal-version` of PRR-027: three integers of ASCII digits, separated by `.`, with no leading zero. */
+const COMPARABLE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
 interface Version {
   readonly text: string;
   readonly parts: readonly [bigint, bigint, bigint];
 }
 
-function versionOf(value: unknown): Version {
-  if (typeof value !== "string" || !VERSION.test(value)) {
-    throw new ResolutionError(`the oscal-version ${String(value)} is not MAJOR.MINOR.PATCH`);
-  }
-  const match = VERSION.exec(value)!;
+/**
+ * The parts of a comparable `oscal-version` (PRR-027). Returns `undefined` for each other value, also for a value that
+ * is not a string. The function throws nothing. A comparable value has no leading zero, so each version has one text.
+ */
+function comparableOf(value: unknown): Version | undefined {
+  if (typeof value !== "string") return undefined;
+  const match = COMPARABLE.exec(value);
+  if (match === null) return undefined;
   return { text: value, parts: [BigInt(match[1]), BigInt(match[2]), BigInt(match[3])] };
 }
 
@@ -46,33 +50,22 @@ function compareVersions(a: Version, b: Version): number {
   return 0;
 }
 
-/** The OSCAL version of the result (D11). */
+/**
+ * The OSCAL version of the result (PRR-027). The highest comparable `oscal-version` of the profile and of the imports,
+ * or the active release when that value is above the release or when no value is comparable. The function skips each
+ * value that is not comparable, and throws nothing. The major check of PRR-041 runs before `assemble`.
+ */
 function resolvedVersion(profile: Profile, imports: readonly ImportedCatalog[]): string {
-  const values = [
-    versionOf(profile.metadata?.["oscal-version"]),
-    ...imports.map((imported) => versionOf(imported.catalog.metadata?.["oscal-version"])),
-  ];
-  const first = values[0];
-  for (const value of values.slice(1)) {
-    if (value.parts[0] !== first.parts[0]) {
-      throw new ResolutionError(
-        `the oscal-version ${value.text} has another major version than ${first.text}`,
-      );
-    }
+  const release = comparableOf(OSCAL_RELEASE)!;
+  let highest: Version | undefined;
+  for (const value of [
+    profile.metadata?.["oscal-version"],
+    ...imports.map((imported) => imported.catalog.metadata?.["oscal-version"]),
+  ]) {
+    const version = comparableOf(value);
+    if (version !== undefined && (highest === undefined || compareVersions(version, highest) > 0)) highest = version;
   }
-  const release = versionOf(OSCAL_RELEASE);
-  for (const value of values) {
-    if (value.parts[0] !== release.parts[0]) {
-      throw new ResolutionError(
-        `the oscal-version ${value.text} has another major version than ${OSCAL_RELEASE}`,
-      );
-    }
-  }
-  let highest = first;
-  for (const value of values.slice(1)) {
-    if (compareVersions(value, highest) > 0) highest = value;
-  }
-  return compareVersions(highest, release) > 0 ? OSCAL_RELEASE : highest.text;
+  return highest === undefined || compareVersions(highest, release) > 0 ? OSCAL_RELEASE : highest.text;
 }
 
 /** The metadata of the result (D11). */
@@ -280,8 +273,9 @@ function prune(
       return;
     }
     if (!isPlainObject(value)) return;
-    // Each control is a root, and each object with keep always is a root (D12).
-    if (kind === "control" || keepAlways(value)) roots.push({ value, kind });
+    // Each control and each group is a root, and each object with keep always is a root (PRR-046). The scan of a group
+    // skips its `params`, `controls` and `groups`, so a group root holds only its own links, props and parts.
+    if (kind === "control" || kind === "group" || keepAlways(value)) roots.push({ value, kind });
     for (const [key, child] of Object.entries(value)) {
       if (Array.isArray(child)) {
         for (const item of child) visitRoots(item, childKind(key));

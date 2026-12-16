@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { declaredVersionOf, majorOf, versionFault } from "../src/oscal-version.ts";
+import { declaredVersionOf, majorOf, otherMajor, otherMajorMessage, versionFault } from "../src/oscal-version.ts";
 
 /** A catalog-shaped value whose metadata has the given members. */
 const catalogWith = (metadata: unknown) => ({ catalog: { metadata } });
@@ -92,4 +92,13 @@ test("PRS-025 declaredVersionOf ignores a top-level key that is not a document r
     catalog: { metadata: { "oscal-version": "1.2.3" } },
   };
   assert.equal(declaredVersionOf(value), "1.2.3");
+});
+
+test("PRR-041 otherMajor is true only for a declared version with another major number than the release", () => {
+  for (const declared of ["2.0.0", "2.0.0-rc1"]) assert.equal(otherMajor(declared), true, declared);
+  for (const declared of ["1.0.0-rc2", "abc", "01.0.0", undefined]) assert.equal(otherMajor(declared), false, String(declared));
+});
+
+test("PRR-041 otherMajorMessage gives the text of the entry of versionFault", () => {
+  assert.deepEqual(versionFault("catalog", "2.0.0")?.messages, [otherMajorMessage("2.0.0")]);
 });

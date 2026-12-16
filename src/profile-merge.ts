@@ -276,14 +276,15 @@ export function merge(
 
   if (custom !== undefined) {
     // D8.1: the groups that the profile declares are the only groups of the result.
-    const sourceFor = (id: string | undefined): SourceGroup | undefined => {
-      if (id === undefined) return undefined;
-      return sourceGroups.find((entry) => entry.appears && entry.group.id === id);
+    // PRR-032: each included group with the `id`, in import order and then in document order.
+    const sourcesFor = (id: string | undefined): SourceGroup[] => {
+      if (id === undefined) return [];
+      return sourceGroups.filter((entry) => entry.appears && entry.group.id === id);
     };
 
     const customGroup = (group: ProfileGroup, parentParams: Set<Parameter>): CatalogGroup => {
       const record = group as unknown as Record<string, unknown>;
-      const source = sourceFor(typeof record.id === "string" ? record.id : undefined);
+      const sources = sourcesFor(typeof record.id === "string" ? record.id : undefined);
       const output = copy(group) as unknown as Record<string, unknown>;
       delete output.groups;
       delete output["insert-controls"];
@@ -296,17 +297,17 @@ export function merge(
             return paramCopy;
           })
         : [];
-      if (source !== undefined) {
+      const params = [...ownParams];
+      for (const source of sources) {
         const sourceGroup = source.group;
+        // A later source gives the `title` and the `class` when it has them.
         if (typeof sourceGroup.title === "string") output.title = copy(sourceGroup.title);
         if (typeof sourceGroup.class === "string") output.class = copy(sourceGroup.class);
-        const params = [...ownParams];
         for (const param of sourceGroup.params ?? []) {
           const paramCopy = placeParam(poolByImport, source.importIndex, param);
           parentParams.add(paramCopy);
           params.push(paramCopy);
         }
-        if (params.length > 0) output.params = params;
         for (const member of ["props", "links", "parts"] as const) {
           const items = sourceGroup[member];
           if (Array.isArray(items) && items.length > 0) {
@@ -314,9 +315,8 @@ export function merge(
             output[member] = [...existing, ...copy(items)];
           }
         }
-      } else if (ownParams.length > 0) {
-        output.params = ownParams;
       }
+      if (params.length > 0) output.params = params;
 
       const groups = Array.isArray(record.groups)
         ? (record.groups as ProfileGroup[]).map((nested) => customGroup(nested, parentParams))
@@ -440,7 +440,10 @@ function insertInto(insert: InsertControls, roots: readonly ForestNode[]): Contr
       children.set(parentNode, list);
     }
   }
+  const order = typeof record.order === "string" ? record.order : undefined;
+  // PRR-033: the nested selected controls follow the same order as the top-level controls. The sort is stable, so
+  // controls with an equal `id` keep their document order.
   const build = (node: ForestNode): Control =>
-    copyControl(node.source, (children.get(node) ?? []).map(build));
-  return ordered(top.map(build), typeof record.order === "string" ? record.order : undefined);
+    copyControl(node.source, ordered((children.get(node) ?? []).map(build), order));
+  return ordered(top.map(build), order);
 }

@@ -10,7 +10,7 @@ import type {
   ModifyAlterRemove,
   Parameter,
 } from "./generated/oscal.ts";
-import { childKind, documentOrder, isPlainObject, orderedMembers, type ModelKind } from "./profile-model.ts";
+import { childKind, documentOrder, isPlainObject, modelOrder, orderedMembers, type ModelKind } from "./profile-model.ts";
 import type { MergeBody } from "./profile-merge.ts";
 
 const copy = <T>(value: T): T => structuredClone(value);
@@ -191,7 +191,10 @@ function setTitle(target: Bag, add: ModifyAlterAdd): void {
   if (typeof add.title === "string") target.title = copy(add.title);
 }
 
-/** Adds contents before or after a target in its parent, and the other content arrays at the parent (D10). */
+/**
+ * Adds contents before or after a target in its parent, and the other content arrays at the parent (D10). The `title`
+ * of the add changes nothing, because it names the target and not its parent (PRR-052).
+ */
 function addBeside(found: Found, add: ModifyAlterAdd): void {
   const contents = addContents(add);
   const targetKind = kindOfArray(found.key);
@@ -208,10 +211,12 @@ function addBeside(found: Found, add: ModifyAlterAdd): void {
     const existing = arrayAt(found.parent, key);
     setArray(found.parent, key, add.position === "before" ? [...contents[key]!, ...existing] : [...existing, ...contents[key]!]);
   }
-  setTitle(found.parent, add);
 }
 
-/** Adds contents inside a target (D10). */
+/**
+ * Adds contents inside a target (D10). The `title` of the add replaces the `title` of the target only when the model of
+ * the target has a `title` (a part or a nested control). For a param, a prop or a link the `title` is ignored (PRR-052).
+ */
 function addInside(found: Found, add: ModifyAlterAdd): void {
   const contents = addContents(add);
   const target = found.value;
@@ -220,7 +225,8 @@ function addInside(found: Found, add: ModifyAlterAdd): void {
     const existing = arrayAt(target, key);
     setArray(target, key, add.position === "starting" ? [...contents[key]!, ...existing] : [...existing, ...contents[key]!]);
   }
-  setTitle(target, add);
+  const kind = childKind(found.key);
+  if (kind !== undefined && modelOrder[kind].includes("title")) setTitle(target, add);
 }
 
 /** Adds contents to the control when there is no by-id (D10). */

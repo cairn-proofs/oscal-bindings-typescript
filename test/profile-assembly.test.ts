@@ -93,15 +93,16 @@ test("the OSCAL version is the highest valid version, capped at the active relea
   assert.equal(run({}, [huge]).metadata["oscal-version"], "1.2.3");
 });
 
-test("a malformed version and a different major give a ResolutionError", () => {
-  assert.throws(
-    () => run({}, [imported({}, { "oscal-version": "1.2" })]),
-    (error: unknown) => error instanceof ResolutionError && /not MAJOR\.MINOR\.PATCH/.test(error.message),
-  );
-  assert.throws(
-    () => run({}, [imported({}, { "oscal-version": "2.0.0" })]),
-    (error: unknown) => error instanceof ResolutionError && /another major version/.test(error.message),
-  );
+test("PRR-027 a version that is not three integers with no leading zero is skipped", () => {
+  const version = (value: unknown, lower = "1.2.2") =>
+    run({}, [imported({}, { "oscal-version": value })], profile({ metadata: { ...metadata, "oscal-version": lower } }))
+      .metadata["oscal-version"];
+  for (const skipped of ["1.2", "1.02.0", "1.0.0-rc2", "abc", 7, undefined]) {
+    assert.equal(version(skipped), "1.2.2", String(skipped));
+  }
+  const none = profile({ metadata: { ...metadata, "oscal-version": "1.0.0-rc2" } });
+  assert.equal(run({}, [imported({}, { "oscal-version": "abc" })], none).metadata["oscal-version"], "1.2.3");
+  assert.equal(version("1.1.10", "1.1.9"), "1.1.10");
 });
 
 test("resources keep import order and replace in place", () => {
@@ -190,6 +191,36 @@ test("a param of a custom group is a pruning root", () => {
   };
   const catalog = run(body, [], profile(), new Set([own]));
   assert.deepEqual(catalog.groups?.[0].params?.map((param) => param.id), ["gp"]);
+});
+
+test("PRR-046.04 a kept group references the resource that its link names", () => {
+  const r1 = "00000000-0000-4000-8000-000000000011";
+  const body: MergeBody = {
+    groups: [
+      { id: "ac", title: "AC", links: [{ href: `#${r1}` }], controls: [{ id: "ac-1", title: "AC-1" }] },
+    ],
+    "back-matter": { resources: [resource(r1)] },
+  } as MergeBody;
+  const catalog = run(body, []);
+  assert.deepEqual(catalog["back-matter"]?.resources?.map((item) => item.uuid), [r1]);
+});
+
+test("PRR-046.05 a group does not hold its params", () => {
+  const r1 = "00000000-0000-4000-8000-000000000011";
+  const body: MergeBody = {
+    groups: [
+      {
+        id: "ac",
+        title: "AC",
+        params: [{ id: "gp", links: [{ href: `#${r1}` }] }],
+        controls: [{ id: "ac-1", title: "AC-1" }],
+      },
+    ],
+    "back-matter": { resources: [resource(r1)] },
+  } as MergeBody;
+  const catalog = run(body, []);
+  assert.equal(catalog.groups?.[0].params, undefined);
+  assert.equal(catalog["back-matter"], undefined);
 });
 
 test("an unreferenced param of an ordinary group is pruned", () => {

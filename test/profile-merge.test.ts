@@ -186,6 +186,67 @@ test("insert-controls order uses Unicode code points (PRR-033.04)", () => {
   ]);
 });
 
+test("PRR-032.03 a custom group copies each included group with its id, in import order", () => {
+  const first = catalog({
+    groups: [
+      group("g", {
+        title: "First",
+        class: "first-class",
+        params: [{ id: "p1", label: "first" }],
+        props: [{ name: "p", value: "first" }],
+        controls: [control("a")],
+      }),
+    ],
+  });
+  const second = catalog({
+    groups: [
+      group("g", {
+        title: "Second",
+        params: [{ id: "p2", label: "second" }],
+        props: [{ name: "p", value: "second" }],
+        controls: [control("b")],
+      }),
+    ],
+  });
+  const customGroup = {
+    id: "g",
+    title: "Custom",
+    params: [{ id: "own", label: "custom" }],
+    "insert-controls": [{ "include-all": {} }],
+  } as unknown as ProfileGroup;
+  const imports = [imported(first, { all: true }), imported(second, { all: true })];
+  const result = merge(imports, { custom: { groups: [customGroup] } } as Merge, looseParamPool(imports));
+  const [output] = result.body.groups ?? [];
+  assert.equal(output.title, "Second");
+  assert.equal(output.class, "first-class");
+  assert.deepEqual(output.params?.map((item) => item.id), ["own", "p1", "p2"]);
+  assert.deepEqual(output.props, [
+    { name: "p", value: "first" },
+    { name: "p", value: "second" },
+  ]);
+  assert.deepEqual([...result.customParams].map((item) => item.id).sort(), ["own", "p1", "p2"]);
+});
+
+test("PRR-033.05 insert-controls order also sorts the nested selected controls", () => {
+  const source = catalog({
+    controls: [control("b", { controls: [control("b-2"), control("b-1")] }), control("a")],
+  });
+  const withOrder = (order: string) =>
+    ({
+      id: "g",
+      title: "G",
+      "insert-controls": [{ order, "include-all": {} }],
+    }) as unknown as ProfileGroup;
+  const imports = [imported(source, { all: true })];
+  const idsOf = (order: string) => {
+    const body = bodyOf(merge(imports, { custom: { groups: [withOrder(order)] } } as Merge, looseParamPool(imports)));
+    const controls = body.groups?.[0].controls ?? [];
+    return [controls.map((item) => item.id), controls.find((item) => item.id === "b")?.controls?.map((item) => item.id)];
+  };
+  assert.deepEqual(idsOf("ascending"), [["a", "b"], ["b-1", "b-2"]]);
+  assert.deepEqual(idsOf("descending"), [["b", "a"], ["b-2", "b-1"]]);
+});
+
 test("duplicate group ids from two imports stay two groups (PRR-044)", () => {
   const source = catalog({ groups: [group("g", { controls: [control("a")] })] });
   const imports = [imported(source, { all: true }), imported(source, { all: true })];

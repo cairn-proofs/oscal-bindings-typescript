@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-15
+# The contract is in the oscal-bindings-specs store. This change implements the changed PRR-003, PRR-027, PRR-029,
+# PRR-032, PRR-033, PRR-038, PRR-041 and PRR-046, and the new PRR-051 to PRR-053. It adds no requirement of its own.
+skip_specs: true

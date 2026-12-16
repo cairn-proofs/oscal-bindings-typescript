@@ -308,3 +308,98 @@ test("PRS-027 a parse error of an import carries the version property for a JSON
   ].join("\n");
   assert.equal((await errorOf(new TextEncoder().encode(yaml))).version, undefined);
 });
+
+/** A catalog text of the given `oscal-version` whose `extra` JSON text follows the `metadata` member. */
+const catalogText = (version: string, extra = "") =>
+  `{"catalog":{"uuid":"${otherUuid}","metadata":{"title":"t","last-modified":"2024-01-02T03:04:05Z","version":"1","oscal-version":"${version}"}${extra}}}`;
+const textBytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+const importing = profileWith({ imports: [{ href: "https://example.org/c.json", "include-all": {} }] });
+const resolvesTo = (bytes: Uint8Array): Resolver => (uri) => ({ bytes, retrievalUri: uri });
+const rejectsWithMajor = (error: unknown): boolean =>
+  error instanceof ResolutionError && /is not the major version of the release 1\.2\.3/.test(error.message);
+
+test("PRR-041.03 a profile with another major number gives a ResolutionError before any resolver call", async () => {
+  let calls = 0;
+  const resolver: Resolver = (uri) => {
+    calls++;
+    return { bytes: bytesOf({}), retrievalUri: uri };
+  };
+  for (const version of ["2.0.0", "2.0.0-rc1"]) {
+    const profile = profileWith({ metadata: { ...metadata, "oscal-version": version } });
+    await assert.rejects(resolveProfile(profile, withResolver(resolver)), rejectsWithMajor, version);
+  }
+  assert.equal(calls, 0);
+});
+
+test("PRR-041.04 an import with another major number and a schema fault gives a ResolutionError", async () => {
+  const resolver = resolvesTo(textBytes(catalogText("2.0.0", ',"not-a-member":1')));
+  await assert.rejects(resolveProfile(importing, withResolver(resolver)), rejectsWithMajor);
+});
+
+test("PRR-041 an import with another major number and a type mismatch gives a ResolutionError", async () => {
+  const text = `{"component-definition":{"uuid":"${otherUuid}","metadata":{"title":"t","oscal-version":"2.0.0"}}}`;
+  await assert.rejects(resolveProfile(importing, withResolver(resolvesTo(textBytes(text)))), rejectsWithMajor);
+});
+
+test("PRR-041 an import with another major number and a repeated key gives a ParseError", async () => {
+  const resolver = resolvesTo(textBytes(catalogText("2.0.0", `,"uuid":"${uuid}"`)));
+  await assert.rejects(
+    resolveProfile(importing, withResolver(resolver)),
+    (error: unknown) => error instanceof ParseError && error.limit === undefined,
+  );
+});
+
+test("PRR-041.05 an import with another major number over the nesting-depth limit gives a ParseError", async () => {
+  const deep = `${"[".repeat(300)}${"]".repeat(300)}`;
+  const resolver = resolvesTo(textBytes(catalogText("2.0.0", `,"x":${deep}`)));
+  await assert.rejects(
+    resolveProfile(importing, withResolver(resolver)),
+    (error: unknown) => error instanceof ParseError && error.limit === "nesting-depth",
+  );
+});
+
+test("PRR-041 a YAML import with another major number over the alias-expansion limit gives a ParseError", async () => {
+  const values = Array.from({ length: 100_000 }, () => "x").join(", ");
+  const yaml = [
+    "catalog:",
+    `  uuid: ${otherUuid}`,
+    "  metadata:",
+    "    title: t",
+    "    last-modified: 2024-01-02T03:04:05Z",
+    "    version: '1'",
+    "    oscal-version: 2.0.0",
+    "  params:",
+    "    - id: a",
+    `      values: &v [${values}]`,
+    "    - id: b",
+    "      values: *v",
+    "",
+  ].join("\n");
+  await assert.rejects(
+    resolveProfile(importing, withResolver(resolvesTo(textBytes(yaml)))),
+    (error: unknown) => error instanceof ParseError && error.limit === "alias-expansion",
+  );
+});
+
+test("PRS-023 an import with another major number and a lone surrogate gives a ParseError", async () => {
+  const resolver = resolvesTo(textBytes(catalogText("2.0.0", ',"x":"\\ud800"')));
+  await assert.rejects(
+    resolveProfile(importing, withResolver(resolver)),
+    (error: unknown) => error instanceof ParseError && error.limit === undefined,
+  );
+});
+
+test("PRR-041 a YAML import with another major number and a schema fault gives a ResolutionError", async () => {
+  const yaml = [
+    "catalog:",
+    `  uuid: ${otherUuid}`,
+    "  metadata:",
+    "    title: t",
+    "    last-modified: 2024-01-02T03:04:05Z",
+    "    version: '1'",
+    "    oscal-version: 2.0.0",
+    "  not-a-member: 1",
+    "",
+  ].join("\n");
+  await assert.rejects(resolveProfile(importing, withResolver(resolvesTo(textBytes(yaml)))), rejectsWithMajor);
+});
