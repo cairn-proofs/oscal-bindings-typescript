@@ -12,8 +12,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-export const SPEC_ARTIFACT_VERSION = "0.12.0+oscal.1.2.3";
-export const SPEC_ARTIFACT_SHA256 = "1121a8555f14edf57bf565aff01e0d8e172b6578ec15c57c9bc20d515fca4f38";
+export const SPEC_ARTIFACT_VERSION = "0.13.0+oscal.1.2.3";
+export const SPEC_ARTIFACT_SHA256 = "753f001dc6403294e017cae1d73bf0544cb7346fcd64e32a94968e688b89dfde";
 /** The OSCAL release, from the build metadata of the version. */
 export const OSCAL_RELEASE = SPEC_ARTIFACT_VERSION.split("+oscal.")[1];
 
