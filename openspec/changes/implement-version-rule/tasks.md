@@ -53,7 +53,7 @@ Run each command in the repository root. Each commit message names the issue #10
 
 ## 5. Check the result (#102)
 
-- [ ] 5.1 Run `npm run check`. Done when it exits 0.
+- [x] 5.1 Run `npm run check`. Done when it exits 0.
 - [x] 5.2 Run `git add openspec/traceability.json`, then `OSCAL_SPECS_ARCHIVE=.cache/spec-artifact/archive.tar.gz
       .githooks/pre-commit`. Done when it exits 0.
 - [x] 5.3 Run `openspec validate implement-version-rule --strict`. Done when it passes, and its only other output is

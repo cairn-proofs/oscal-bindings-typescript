@@ -82,3 +82,11 @@ test("PRS-026 versionFault gives no entry for the same major number, for no majo
     assert.equal(versionFault("catalog", declared), undefined, String(declared));
   }
 });
+
+test("PRS-025 declaredVersionOf ignores a top-level key that is not a document root", () => {
+  const value = {
+    "not-a-root-key": { metadata: { "oscal-version": "2.0.0" } },
+    catalog: { metadata: { "oscal-version": "1.2.3" } },
+  };
+  assert.equal(declaredVersionOf(value), "1.2.3");
+});

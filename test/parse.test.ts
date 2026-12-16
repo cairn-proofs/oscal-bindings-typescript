@@ -419,3 +419,27 @@ test("PRS-026 the typed parsers and parseFile reject another major version", () 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("PRS-026 PRS-027 each typed parser rejects its document type at another major version", () => {
+  for (const rootKey of Object.keys(typedParsers) as (keyof typeof typedParsers)[]) {
+    const c = validCases.find((candidate) => candidate["document-type"] === rootKey);
+    assert.ok(c, `no valid corpus document for ${rootKey}`);
+    const document = JSON.parse(read(c).toString("utf8")) as Record<
+      string,
+      { metadata: Record<string, unknown> }
+    >;
+    document[rootKey].metadata["oscal-version"] = "2.0.0";
+    const error = thrown(() => typedParsers[rootKey](JSON.stringify(document)));
+    assert.equal(error.failures.length, 1, rootKey);
+    assert.equal(error.failures[0].location, `$['${rootKey}']['metadata']['oscal-version']`, rootKey);
+    assert.deepEqual(error.version, { declared: "2.0.0", active: "1.2.3" }, rootKey);
+  }
+});
+
+test("PRS-027 the version property uses the exact text of the active release", () => {
+  const error = thrown(() => parse(catalogOf("1.2.3 ")));
+  assert.deepEqual(error.version, { declared: "1.2.3 ", active: "1.2.3" });
+  assert.equal(error.failures.length, 1);
+  assert.equal(error.failures[0].location, versionLocation);
+  assert.ok(error.failures[0].messages.every((message) => !/major version/.test(message)));
+});

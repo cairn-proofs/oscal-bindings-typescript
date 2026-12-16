@@ -389,3 +389,19 @@ test("PRS-026 PRS-027 parseTarget gives the version property for a JSON target a
   assert.equal(yamlError.failures[0].location, versionLocation);
   assert.equal(yamlError.version, undefined);
 });
+
+test("PRS-026 PRS-027 parseYamlFile rejects another major version with no version property", () => {
+  const input = catalog().replace("oscal-version: 1.2.3", "oscal-version: 2.0.0");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oscal-yaml-version-"));
+  try {
+    const file = path.join(dir, "catalog.yaml");
+    fs.writeFileSync(file, input);
+    const error = parseError(() => parseYamlFile(file));
+    assert.equal(error.failures.length, 1);
+    assert.equal(error.failures[0].location, versionLocation);
+    assert.equal(error.limit, undefined);
+    assert.equal(error.version, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
