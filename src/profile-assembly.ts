@@ -110,10 +110,12 @@ interface ResourceEntry {
 /** The resources of the imports and then of the profile, with the in-place replacement of D12. */
 function resourcesOf(profile: Profile, imports: readonly ImportedCatalog[]): BackMatterResource[] {
   const resources: ResourceEntry[] = [];
+  const indexes = new Map<string, number>();
   const add = (resource: BackMatterResource): void => {
     const keep = keepAlways(resource);
-    const index = resources.findIndex((entry) => entry.resource.uuid === resource.uuid);
-    if (index === -1) {
+    const index = indexes.get(resource.uuid);
+    if (index === undefined) {
+      indexes.set(resource.uuid, resources.length);
       resources.push({ resource: structuredClone(resource), keep });
       return;
     }

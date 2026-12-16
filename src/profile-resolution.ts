@@ -212,7 +212,9 @@ export async function resolveBody(
  * PRR-042), or the error of the resolver. The major number check of the profile runs before the first import. For an
  * import it runs after the limits of PRS-010, the repeated key scan and the lone surrogate scan, so an import that
  * fails the schema gives a `ResolutionError` when its `oscal-version` has another major number (PRR-041). An
- * `oscal-version` that is not three integers of ASCII digits with no leading zero never gives an error (PRR-027).
+ * `oscal-version` that is not three integers of ASCII digits with no leading zero takes no part in the version of the
+ * result (PRR-027). That alone is not an error, but the major number check still applies, so `2.0.0-rc1` gives a
+ * `ResolutionError`.
  */
 export async function resolveProfile(
   profile: OscalDocument,

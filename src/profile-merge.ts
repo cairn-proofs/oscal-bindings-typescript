@@ -255,11 +255,10 @@ export function merge(
 ): MergeResult {
   const forests = forestOf(imports);
   const sourceGroups = imports.flatMap((imported, importIndex) => groupsOf(imported, importIndex));
-  const sourceGroupsByImport = new Map<number, SourceGroup[]>();
+  // The groups of each import that appear under `as-is`. A set keeps the test of each group in constant time.
+  const appearing = imports.map(() => new Set<CatalogGroup>());
   for (const entry of sourceGroups) {
-    const list = sourceGroupsByImport.get(entry.importIndex) ?? [];
-    list.push(entry);
-    sourceGroupsByImport.set(entry.importIndex, list);
+    if (entry.appears) appearing[entry.importIndex].add(entry.group);
   }
   const poolByImport = new Map<number, Map<Parameter, LooseParam>>();
   for (const entry of pool) {
@@ -311,8 +310,9 @@ export function merge(
         for (const member of ["props", "links", "parts"] as const) {
           const items = sourceGroup[member];
           if (Array.isArray(items) && items.length > 0) {
-            const existing = Array.isArray(output[member]) ? (output[member] as unknown[]) : [];
-            output[member] = [...existing, ...copy(items)];
+            // `output` is a copy, so append in place. A new array for each source takes quadratic time.
+            const existing = (Array.isArray(output[member]) ? output[member] : (output[member] = [])) as unknown[];
+            for (const item of items) existing.push(copy(item));
           }
         }
       }
@@ -355,9 +355,8 @@ export function merge(
       rootsByGroup.set(importIndex, byGroup);
     });
     const buildGroup = (source: CatalogGroup, importIndex: number): CatalogGroup => {
-      const entries = sourceGroupsByImport.get(importIndex) ?? [];
       const nested = (source.groups ?? [])
-        .filter((group) => entries.some((entry) => entry.group === group && entry.appears))
+        .filter((group) => appearing[importIndex].has(group))
         .map((group) => buildGroup(group, importIndex));
       const controls = (rootsByGroup.get(importIndex)?.get(source) ?? []).map(copyForestNode);
       const output = copyGroup(source, nested, controls);
@@ -369,10 +368,7 @@ export function merge(
     const groups: CatalogGroup[] = [];
     const controls: Control[] = [];
     imports.forEach((imported, importIndex) => {
-      const entries = sourceGroupsByImport.get(importIndex) ?? [];
-      const top = (imported.catalog.groups ?? []).filter((group) =>
-        entries.some((entry) => entry.group === group && entry.appears),
-      );
+      const top = (imported.catalog.groups ?? []).filter((group) => appearing[importIndex].has(group));
       for (const group of top) {
         groups.push(buildGroup(group, importIndex));
       }

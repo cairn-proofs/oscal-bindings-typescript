@@ -64,9 +64,13 @@ test("PRR-053 the markup set holds prose and does not hold value", () => {
 
 test("PRR-053 no property name is markup in some definitions of the schema and not in others", () => {
   const markupRefs = new Set(["#/definitions/MarkupLineDatatype", "#/definitions/MarkupMultilineDatatype"]);
+  const definitions = (schema as { definitions: unknown }).definitions as Record<string, { $ref?: string }>;
+  // A property can reach a markup datatype through an alias definition, as `remarks` does.
+  const reachesMarkup = (ref: string | undefined): boolean =>
+    ref !== undefined && (markupRefs.has(ref) || reachesMarkup(definitions[ref.slice("#/definitions/".length)]?.$ref));
   const isMarkup = (node: unknown): boolean => {
     const record = node as { $ref?: string; items?: { $ref?: string } };
-    return [record.$ref, record.items?.$ref].some((ref) => markupRefs.has(ref ?? ""));
+    return [record.$ref, record.items?.$ref].some(reachesMarkup);
   };
   const statuses = new Map<string, Set<boolean>>();
   const visit = (node: unknown): void => {
@@ -85,6 +89,7 @@ test("PRR-053 no property name is markup in some definitions of the schema and n
   const mixed = [...statuses].filter(([, seen]) => seen.size > 1).map(([name]) => name);
   assert.deepEqual(mixed, []);
   assert.ok(statuses.get("prose")?.has(true));
+  assert.ok(statuses.get("remarks")?.has(true));
 });
 
 test("keepAlways reads a prop with name keep and value always", () => {
