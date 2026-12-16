@@ -361,8 +361,8 @@ test("PRS-027.04 PRS-027.05 an input that is not JSON, or has no declared versio
   assert.equal(thrown(() => parse("{")).version, undefined);
   const noVersion = JSON.stringify({ catalog: { uuid: catalogUuid, metadata: { title: "t" } } });
   assert.equal(thrown(() => parse(noVersion)).version, undefined);
-  assert.equal(thrown(() => parse(catalogOf(2))).version, undefined);
   const nonString = thrown(() => parse(catalogOf(2)));
+  assert.equal(nonString.version, undefined);
   assert.ok(nonString.failures.every((entry) => !entry.messages.some((message) => /major version/.test(message))));
 });
 

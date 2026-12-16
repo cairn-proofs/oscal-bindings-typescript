@@ -92,9 +92,11 @@ function schemaFailures(read: Read): FailureEntry[] | undefined {
   const { value, rootKey, declared } = read;
   const validators = documentValidators(rootKey);
   const fault = versionFault(rootKey, declared);
-  const valid = passes(validators.failFast, value);
-  if (fault === undefined) return valid ? undefined : collectSelected(validators.full, value);
-  const entries = valid ? [] : collectSelected(validators.full, value);
+  if (passes(validators.failFast, value)) {
+    return fault === undefined ? undefined : [{ location: fault.location, messages: [...fault.messages] }];
+  }
+  const entries = collectSelected(validators.full, value);
+  if (fault === undefined) return entries;
   const merged = entries.filter((entry) => entry.location === fault.location);
   const others = entries.filter((entry) => entry.location !== fault.location);
   const messages = [...fault.messages, ...merged.flatMap((entry) => entry.messages)];
@@ -231,9 +233,7 @@ export function parseTarget(bytes: Uint8Array, allowed: readonly string[]): Osca
   }
   // The YAML parse gets all the bytes, so that the indentation of the first line and the line and column of an error stay
   // as the target has them. A YAML parser skips a byte order mark and the white space before a document by itself.
-  return (
-    bytes[start] === 0x7b
-      ? parseInput(bytes.subarray(start), allowed, true)
-      : parseInput(yamlToJson(bytes), allowed, false)
-  ) as OscalDocument;
+  const json = bytes[start] === 0x7b;
+  const input = json ? bytes.subarray(start) : yamlToJson(bytes);
+  return parseInput(input, allowed, json) as OscalDocument;
 }
