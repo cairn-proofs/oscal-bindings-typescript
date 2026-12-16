@@ -403,3 +403,45 @@ test("PRR-041 a YAML import with another major number and a schema fault gives a
   ].join("\n");
   await assert.rejects(resolveProfile(importing, withResolver(resolvesTo(textBytes(yaml)))), rejectsWithMajor);
 });
+
+test("PRR-041 a document that is not a profile gives an AccessError before the major check", async () => {
+  let calls = 0;
+  const resolver: Resolver = (uri) => {
+    calls++;
+    return { bytes: bytesOf({}), retrievalUri: uri };
+  };
+  const catalog = {
+    catalog: { uuid: otherUuid, metadata: { ...metadata, "oscal-version": "2.0.0" } },
+  } as OscalDocument;
+  await assert.rejects(
+    resolveProfile(catalog, withResolver(resolver)),
+    (error: unknown) => error instanceof AccessError && error.documentType === "catalog",
+  );
+  assert.equal(calls, 0);
+});
+
+test("PRR-041 a YAML syntax, mapping or alias failure before the major check stays a ParseError", async () => {
+  const catalogYaml = [
+    "catalog:",
+    `  uuid: ${otherUuid}`,
+    "  metadata:",
+    "    title: t",
+    "    last-modified: 2024-01-02T03:04:05Z",
+    "    version: '1'",
+    "    oscal-version: 2.0.0",
+    "",
+  ].join("\n");
+  const cases: Array<[string, string]> = [
+    ["YML-002", `---\n${catalogYaml}---\n${catalogYaml}`],
+    ["YML-003", catalogYaml.replace("    title: t", "    title: t\n    title: u")],
+    ["YML-009", `${catalogYaml}  params:\n    - id: *missing\n`],
+    ["non-scalar mapping key", `${catalogYaml}  ? [a, b]\n  : value\n`],
+  ];
+  for (const [name, yaml] of cases) {
+    await assert.rejects(
+      resolveProfile(importing, withResolver(resolvesTo(textBytes(yaml)))),
+      (error: unknown) => error instanceof ParseError && error.limit === undefined,
+      name,
+    );
+  }
+});

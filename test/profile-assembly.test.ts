@@ -279,6 +279,32 @@ test("a profile with no title or no metadata gives a ResolutionError, and not a 
   assert.throws(() => run({}, [], noMetadata), ResolutionError);
 });
 
+test("PRR-046 a nested group is a pruning root with its own links, props and parts", () => {
+  const r1 = "00000000-0000-4000-8000-000000000011";
+  const r2 = "00000000-0000-4000-8000-000000000012";
+  const r3 = "00000000-0000-4000-8000-000000000013";
+  const body: MergeBody = {
+    groups: [
+      {
+        id: "outer",
+        title: "Outer",
+        groups: [
+          {
+            id: "inner",
+            title: "Inner",
+            links: [{ href: `#${r1}` }],
+            props: [{ name: "reference", value: `#${r2}` }],
+            parts: [{ name: "statement", prose: `See #${r3}` }],
+          },
+        ],
+      },
+    ],
+    "back-matter": { resources: [resource(r1), resource(r2), resource(r3)] },
+  } as MergeBody;
+  const catalog = run(body, []);
+  assert.deepEqual(catalog["back-matter"]?.resources?.map((item) => item.uuid), [r1, r2, r3]);
+});
+
 test("PRR-038 a long run of # characters does not slow the reference scan by the number of identifiers", () => {
   const controls = Array.from({ length: 3000 }, (_, index) => ({ id: `c-${index}`, title: "t" }));
   const long = { id: "long", title: "t", parts: [{ name: "p", prose: "#".repeat(100_000) }] };

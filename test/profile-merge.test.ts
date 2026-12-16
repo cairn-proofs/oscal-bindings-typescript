@@ -254,3 +254,98 @@ test("duplicate group ids from two imports stay two groups (PRR-044)", () => {
   assert.equal(body.groups?.length, 2);
   assert.notEqual(body.groups?.[0], body.groups?.[1]);
 });
+
+test("PRR-032 a custom group copies links and parts from each included group in copy order", () => {
+  const source = (name: string): Catalog =>
+    catalog({
+      groups: [
+        group("g", {
+          title: name,
+          links: [{ href: `#${name}-link` }],
+          parts: [{ name: "source", prose: name }],
+          controls: [control(name)],
+        }),
+      ],
+    });
+  const customGroup = {
+    id: "g",
+    title: "Custom",
+    links: [{ href: "#custom-link" }],
+    parts: [{ name: "custom", prose: "custom" }],
+    "insert-controls": [{ "include-all": {} }],
+  } as unknown as ProfileGroup;
+  const imports = [imported(source("first"), { all: true }), imported(source("second"), { all: true })];
+  const result = merge(imports, { custom: { groups: [customGroup] } } as Merge, looseParamPool(imports));
+  const [output] = result.body.groups ?? [];
+  assert.deepEqual(output.links, [
+    { href: "#custom-link" },
+    { href: "#first-link" },
+    { href: "#second-link" },
+  ]);
+  assert.deepEqual(output.parts, [
+    { name: "custom", prose: "custom" },
+    { name: "source", prose: "first" },
+    { name: "source", prose: "second" },
+  ]);
+});
+
+test("PRR-032 included groups with one id copy in document order and exclude an unincluded group", () => {
+  const source = catalog({
+    groups: [
+      group("g", {
+        title: "First",
+        props: [{ name: "p", value: "first" }],
+        controls: [control("a")],
+      }),
+      group("g", {
+        title: "Excluded",
+        props: [{ name: "p", value: "excluded" }],
+        controls: [control("b")],
+      }),
+      group("g", {
+        title: "Last",
+        props: [{ name: "p", value: "last" }],
+        controls: [control("c")],
+      }),
+    ],
+  });
+  const customGroup = {
+    id: "g",
+    title: "Custom",
+    props: [{ name: "p", value: "custom" }],
+    "insert-controls": [{ "include-all": {} }],
+  } as unknown as ProfileGroup;
+  const imports = [imported(source, { ids: ["a", "c"] })];
+  const result = merge(imports, { custom: { groups: [customGroup] } } as Merge, looseParamPool(imports));
+  const [output] = result.body.groups ?? [];
+  assert.equal(output.title, "Last");
+  assert.deepEqual(output.props, [
+    { name: "p", value: "custom" },
+    { name: "p", value: "first" },
+    { name: "p", value: "last" },
+  ]);
+});
+
+test("PRR-033 nested controls with equal ids keep their keep order in descending order", () => {
+  const source = catalog({
+    controls: [
+      control("p", {
+        controls: [
+          control("x", { title: "First", controls: [control("a"), control("b")] }),
+          control("x", { title: "Second", controls: [control("c"), control("d")] }),
+        ],
+      }),
+    ],
+  });
+  const customGroup = {
+    id: "g",
+    title: "G",
+    "insert-controls": [{ order: "descending", "include-all": {} }],
+  } as unknown as ProfileGroup;
+  const imports = [imported(source, { all: true })];
+  const body = bodyOf(merge(imports, { custom: { groups: [customGroup] } } as Merge, looseParamPool(imports)));
+  const [parent] = body.groups?.[0].controls ?? [];
+  assert.deepEqual(parent.controls?.map((item) => item.title), ["First", "Second"]);
+  assert.deepEqual(parent.controls?.[0].controls?.map((item) => item.id), ["b", "a"]);
+  assert.deepEqual(parent.controls?.[1].controls?.map((item) => item.id), ["d", "c"]);
+});
