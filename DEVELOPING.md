@@ -101,6 +101,18 @@ the check gate.
   `consumer (node 26, ts 7.0)`. `npm run pack:check` uses the same files in `test/consumer/`. A change to the lines of
   a leg also changes the required checks of the ruleset "main: require PR and CI".
 
+## License headers and blame
+`npm run check` runs `tsx scripts/headers.ts`. It fails when an owned source file lacks the license header, and it
+prints the header to paste. `tsx scripts/headers.ts --fix` inserts the header into files that have none. The check
+also rejects a line of `.git-blame-ignore-revs` that is not empty, a comment, or a full lowercase SHA.
+
+`.git-blame-ignore-revs` lists the commit that inserted the headers, so that blame skips it. GitHub's blame view reads
+the file without configuration. For local `git blame`, run this command once in each clone:
+
+```sh
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
 ## Release
 A pull request sets the new `version` in `package.json`. After the merge, a maintainer tags the merge commit `v<version>`
 and pushes the tag. The CI workflow `.github/workflows/build.yml` then runs the check gate on the tag. When the gate
