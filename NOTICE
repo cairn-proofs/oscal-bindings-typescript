@@ -1,0 +1,19 @@
+oscal-bindings (TypeScript)
+Copyright 2026 Always August, LLC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The files in src/generated/ are derived from the OSCAL JSON Schema and the OSCAL
+metaschema constraints developed by the National Institute of Standards and
+Technology (NIST), https://github.com/usnistgov/OSCAL.
+src/generated/oscal-complete-schema.json is a copy of the NIST OSCAL complete
+schema. scripts/generate.ts generates src/generated/oscal.ts and
+src/generated/element-types.ts from that schema, and copies
+src/generated/constraints.json from the constraint manifest of the pinned spec
+artifact. The build obtains the schema and the manifest from the pinned spec
+artifact of cairn-proofs/oscal-bindings-specs.
+
+As a work of the United States government, the NIST OSCAL materials are in the
+public domain within the United States and are made available worldwide under
+the CC0 1.0 Universal public domain dedication. NIST is acknowledged as the
+source of these materials; see https://www.nist.gov/open/license.
