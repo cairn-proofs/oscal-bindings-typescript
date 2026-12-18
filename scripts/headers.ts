@@ -1,6 +1,6 @@
 /**
  * The Header_Check and the Header_Fixer. The check verifies that every Owned_Source_File of the repository starts with
- * the Rendered_Header, that no Third_Party_Path file holds the Copyright_Line, and that `.git-blame-ignore-revs` holds
+ * the Rendered_Header, that no Third_Party_Path file holds the owner line, and that `.git-blame-ignore-revs` holds
  * only comments, empty lines and full SHAs. The fixer inserts a missing header. It reads only `git ls-files` output and
  * file contents, and it makes no network call.
  *
@@ -12,6 +12,16 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+
+/** The extensions of the slash comment style (`//`) and of the hash comment style (`#`). */
+export const SLASH_EXT: readonly string[] = [".ts", ".js", ".mjs", ".cjs", ".go", ".dfy"];
+export const HASH_EXT: readonly string[] = [".py", ".sh"];
+
+/** The Excluded_Paths: tools outside the repository write these directories, and `api-docs/` is a separate package. */
+export const EXCLUDED_PATHS: readonly string[] = [".claude/", ".kiro/", ".agents/", ".mise/", "api-docs/"];
+
+/** The Third_Party_Paths: a copy of the NIST OSCAL JSON Schema, which Always August does not own. */
+export const THIRD_PARTY_PATHS: readonly string[] = ["src/generated/oscal-complete-schema.json"];
 
 /** The Public_Header_Text. An empty string is an empty header line. */
 export const HEADER_TEXT: readonly string[] = [
@@ -32,16 +42,6 @@ export const HEADER_TEXT: readonly string[] = [
 ];
 
 export const COPYRIGHT_LINE = "Copyright 2026 Always August, LLC";
-
-/** The extensions of the slash comment style (`//`) and of the hash comment style (`#`). */
-export const SLASH_EXT: readonly string[] = [".ts", ".js", ".mjs", ".cjs", ".go", ".dfy"];
-export const HASH_EXT: readonly string[] = [".py", ".sh"];
-
-/** The Excluded_Paths: tools outside the repository write these directories, and `api-docs/` is a separate package. */
-export const EXCLUDED_PATHS: readonly string[] = [".claude/", ".kiro/", ".agents/", ".mise/", "api-docs/"];
-
-/** The Third_Party_Paths: a copy of the NIST OSCAL JSON Schema, which Always August does not own. */
-export const THIRD_PARTY_PATHS: readonly string[] = ["src/generated/oscal-complete-schema.json"];
 
 export const IGNORE_REVS_FILE = ".git-blame-ignore-revs";
 
