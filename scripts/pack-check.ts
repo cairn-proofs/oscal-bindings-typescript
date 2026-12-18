@@ -25,9 +25,13 @@ try {
     files: { path: string }[];
   }[];
   const { filename, files } = packed[0];
-  const allowed = new Set(["package.json", "README.md", "LICENSE"]);
-  const unexpected = files.map((f) => f.path).filter((p) => !allowed.has(p) && !p.startsWith("dist/"));
+  const required = ["LICENSE", "NOTICE"];
+  const allowed = new Set(["package.json", "README.md", ...required]);
+  const paths = files.map((f) => f.path);
+  const unexpected = paths.filter((p) => !allowed.has(p) && !p.startsWith("dist/"));
   if (unexpected.length) throw new Error(`The tarball holds files that the package does not allow: ${unexpected.join(", ")}`);
+  const missing = required.filter((p) => !paths.includes(p));
+  if (missing.length) throw new Error(`The tarball does not hold the required root files: ${missing.join(", ")}`);
 
   // 3. Install the tarball in an empty ES module project. It installs no @types/node, because the package needs none.
   const project = path.join(work, "consumer");

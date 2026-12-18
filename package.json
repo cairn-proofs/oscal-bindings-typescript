@@ -18,7 +18,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
@@ -42,6 +43,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "fast-check": "5.0.1",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   }
