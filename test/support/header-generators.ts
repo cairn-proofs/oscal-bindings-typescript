@@ -8,14 +8,6 @@ import { check, render, type Style } from "../../scripts/headers.ts";
 /** The number of runs of each property of the license-headers feature. */
 export const NUM_RUNS = 200;
 
-const MARKER_TEXTS = ["copyright", "spdx-license-identifier"] as const;
-
-/** True when the text holds a Header_Marker, in any case, within its first 1000 characters. */
-export function holdsMarker(text: string): boolean {
-  const head = text.slice(0, 1000).toLowerCase();
-  return MARKER_TEXTS.some((marker) => head.includes(marker));
-}
-
 export const styleArb: fc.Arbitrary<Style> = fc.constantFrom<Style>("hash", "slash");
 
 /** The Shebang_Line: absent, or `#!/bin/sh` with its line feed. */
@@ -23,8 +15,17 @@ export const shebangArb: fc.Arbitrary<string> = fc.constantFrom("", "#!/bin/sh\n
 
 const BODY_CHARS = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", " ", "#", "/", "*", "\n", "\n", "\n", "\n", "\n"];
 const bodyChunkArb = fc.string({ unit: fc.constantFrom(...BODY_CHARS), maxLength: 40 });
+
 // Some chunks are Header_Markers, in several spellings, so that the filter below discards real candidates.
 const markerChunkArb = fc.constantFrom("copyright", "Copyright", "COPYRIGHT", "SPDX-License-Identifier", "spdx-license-identifier");
+
+const MARKER_TEXTS = ["copyright", "spdx-license-identifier"] as const;
+
+/** True when the text holds a Header_Marker, in any case, within its first 1000 characters. */
+export function holdsMarker(text: string): boolean {
+  const head = text.slice(0, 1000).toLowerCase();
+  return MARKER_TEXTS.some((marker) => head.includes(marker));
+}
 
 /**
  * A body: empty, or text that ends with a line feed, over letters, space, `#`, `/`, `*` and line feed, without a

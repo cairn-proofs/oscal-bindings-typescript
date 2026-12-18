@@ -8,7 +8,6 @@ import {
   badIgnoreRevsLines,
   check,
   classify,
-  COPYRIGHT_LINE,
   diagnose,
   EXCLUDED_PATHS,
   HASH_EXT,
@@ -32,6 +31,10 @@ const tempDirs: string[] = [];
 after(() => {
   for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// Imported below the first 1000 bytes of the file, because the Header_Fixer skips a file whose first 1000 bytes name a
+// Header_Marker, and the owner line has that name.
+import { COPYRIGHT_LINE } from "../scripts/headers.ts";
 
 type Files = Record<string, string | Buffer>;
 
