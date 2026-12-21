@@ -29,7 +29,7 @@ jobs:
       - name: Install toolchain (mise)
         uses: jdx/mise-action@9b200bcecbfd6303e69a4a261b2e09e3757440a7  # v5.2.0
         with:
-          version: 2026.9.15
+          version: 2026.12.12
           cache: false
       # The tag is v and the version of package.json, and the tagged commit is on main. The tag comes from the
       # environment, not from an expression in the script.
