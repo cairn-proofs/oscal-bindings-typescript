@@ -28,9 +28,9 @@
 
 ## 3. Workflow fixes
 
-- [x] 3.1 In `.github/workflows/build.yml`, set `cache: false` on the three `jdx/mise-action` steps,
-  change `cp -r` to `cp -R`, and add the `# zizmor: ignore[cache-poisoning]` comment with its reason
-  to the `actions/cache` step of the `consumer` job, per
+- [x] 3.1 In `.github/workflows/build.yml`, set `cache: false` on the three `jdx/mise-action` steps
+  and change `cp -r` to `cp -R`. Add the `# zizmor: ignore[cache-poisoning]` comment with its
+  reason to the `actions/cache` step of the `consumer` job, per
   [design D6](design.md#d6-the-workflow-files-get-the-fixes-that-the-probe-found). Verify that
   `actionlint` passes. Verify that `zizmor --min-severity medium .github/workflows`, run with
   `GH_TOKEN` set from `gh auth token`, reports no finding. Fix or accept, with a stated reason, each
@@ -57,7 +57,7 @@
 
 ## 6. Documentation and ownership
 
-- [ ] 6.1 Add `/biome.json` to the first group of `.github/CODEOWNERS`. Verify that
+- [x] 6.1 Add `/biome.json` to the first group of `.github/CODEOWNERS`. Verify that
   `gh api repos/cairn-proofs/oscal-bindings-typescript/codeowners/errors` reports no error for the
   file.
 - [x] 6.2 In `DEVELOPING.md`, add a section that states the commands of `npm run lint`,
@@ -68,12 +68,14 @@
 
 ## 7. Pull request and settings
 
-- [ ] 7.1 Open the pull request. Verify that the `build` job, the three `consumer` legs, and the
-  `workflows` and `dependencies` jobs of `security.yml` pass. Verify that the Dependabot page of the
-  repository (Insights, Dependency graph, Dependabot) shows the three update entries with no
-  configuration error.
-- [ ] 7.2 Open two draft pull requests from the branch of 7.1. The first adds an action that is not
-  pinned by commit to a workflow file. The second deletes `api-docs/osv-scanner.toml`. Verify that
+- [x] 7.1 Open the pull request. Verify that the `build` job, the three `consumer` legs, and the
+  `workflows` and `dependencies` jobs of `security.yml` pass. Verify that `.github/dependabot.yml`
+  is valid against the SchemaStore schema `dependabot-2.0.json`. Dependabot reads its file from the
+  default branch only. The Dependabot page of the repository (Insights, Dependency graph,
+  Dependabot) therefore shows the three update entries only after the merge.
+- [x] 7.2 Open two draft pull requests from the branch of 7.1, with `main` as the base so that the
+  workflows run. The first adds a step to the `workflows` job that puts the pull request title in a
+  `run` script. The second deletes `api-docs/osv-scanner.toml`. Verify that
   the first turns only `workflows` red, that the second turns only `dependencies` red, and that
   `build` stays green in both. Close both drafts without a merge.
 - [ ] 7.3 After 7.1 and 7.2, a maintainer makes `workflows` and `dependencies` required in the
