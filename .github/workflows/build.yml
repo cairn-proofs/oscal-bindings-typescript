@@ -32,10 +32,12 @@ jobs:
           persist-credentials: false
       # Node and the OpenSpec CLI from mise.toml, installed from mise.lock and its .mise/locks sidecar (the action
       # adds --locked when a lockfile is present). mise itself is pinned. The action is pinned by commit.
+      # The cache is off, so no restored file reaches a job that builds a file that this workflow signs.
       - name: Install toolchain (mise)
         uses: jdx/mise-action@9b200bcecbfd6303e69a4a261b2e09e3757440a7  # v5.2.0
         with:
           version: 2026.12.12
+          cache: false
       # Installs exactly what package-lock.json records, with integrity hashes. .npmrc disables install scripts.
       - name: Install dependencies
         run: npm ci
@@ -62,10 +64,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # The cache is off, so no restored file reaches a job that builds a file that this workflow signs.
       - name: Install toolchain (mise)
         uses: jdx/mise-action@9b200bcecbfd6303e69a4a261b2e09e3757440a7  # v5.2.0
         with:
           version: 2026.12.12
+          cache: false
       - name: Install dependencies
         run: npm ci
       - name: Build
@@ -118,8 +122,10 @@ jobs:
           sparse-checkout: test/consumer
           persist-credentials: false
       # Caches the Node tarball, so most runs do not download it. The key holds the sha256, so a new pin gets a new entry.
+      # zizmor accepts the cache here: the step Install Node checks the sha256 of the restored file and removes a file
+      # that does not match, so a poisoned entry cannot run.
       - name: Cache the Node tarball
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           path: ${{ runner.temp }}/node-download
           key: node-${{ matrix.node-version }}-${{ matrix.node-sha256 }}
@@ -155,7 +161,7 @@ jobs:
           TS_VERSION: ${{ matrix.ts-version }}
         run: |
           node --version
-          cp -r test/consumer "${RUNNER_TEMP}/consumer"
+          cp -R test/consumer "${RUNNER_TEMP}/consumer"
           cd "${RUNNER_TEMP}/consumer"
           echo '{"name":"consumer","private":true,"type":"module"}' > package.json
           npm install --ignore-scripts --no-audit --no-fund "${RUNNER_TEMP}"/package/*.tgz "typescript@${TS_VERSION}"
@@ -215,10 +221,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # The cache is off, so no restored file reaches a job that builds a file that this workflow signs.
       - name: Install toolchain (mise)
         uses: jdx/mise-action@9b200bcecbfd6303e69a4a261b2e09e3757440a7  # v5.2.0
         with:
           version: 2026.12.12
+          cache: false
       - name: Install dependencies
         run: npm ci
       - name: Build

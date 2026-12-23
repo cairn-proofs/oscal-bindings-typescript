@@ -76,8 +76,12 @@ function makeRepo(tracked: Files, untracked: Files = {}): string {
 function runIn(root: string, fixMode = false): { code: number; out: string; err: string } {
   const result = { code: 0, out: "", err: "" };
   result.code = run(root, fixMode, {
-    out: (text) => void (result.out += text),
-    err: (text) => void (result.err += text),
+    out: (text) => {
+      result.out += text;
+    },
+    err: (text) => {
+      result.err += text;
+    },
   });
   return result;
 }

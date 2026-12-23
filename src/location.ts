@@ -15,6 +15,7 @@
 
 export type Segment = string | number;
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape rule names these control characters.
 const needsEscape = /[\u0000-\u001f'\\]/;
 const hex2 = (code: number): string => code.toString(16).padStart(2, "0");
 
@@ -78,8 +79,8 @@ export function parseNormalizedPath(text: string): Segment[] | undefined {
           break;
         }
         if (char === "\\") {
-          const escape = text[i++];
-          switch (escape) {
+          const escaped = text[i++];
+          switch (escaped) {
             case "b":
               name += "\b";
               break;

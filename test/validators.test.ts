@@ -117,7 +117,10 @@ test("the module load and the compile of each validator write nothing to the con
 test("each distinct pattern of the schema compiles with the pattern engine", () => {
   const patterns = new Set<string>();
   const walk = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
     if (node === null || typeof node !== "object") return;
     const object = node as Record<string, unknown>;
     if (typeof object.pattern === "string") patterns.add(object.pattern);
@@ -130,7 +133,7 @@ test("each distinct pattern of the schema compiles with the pattern engine", () 
 
 test("the pattern of StringDatatype follows the XSD meaning of white space and of the dot", () => {
   const definitions = (schema as { definitions: Record<string, { pattern?: string }> }).definitions;
-  const pattern = definitions["StringDatatype"]?.pattern;
+  const pattern = definitions.StringDatatype?.pattern;
   assert.equal(typeof pattern, "string");
   const regExp = validators.regExpEngine(pattern as string, "u");
   assert.equal(regExp.test("\u3000a"), true);
@@ -427,7 +430,10 @@ test("PRS-016: each format value of the schema has a grammar in datatypes.ts", a
   const { datatypeGrammars, datatypeGrammarMessages } = await import("../src/datatypes.ts");
   const formats = new Set<string>();
   const walk = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
     if (node === null || typeof node !== "object") return;
     const object = node as Record<string, unknown>;
     if (typeof object.format === "string") formats.add(object.format);

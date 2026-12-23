@@ -1,0 +1,34 @@
+# Version updates for the dependencies of the package, of the API reference build, and of the pinned actions. Each
+# ecosystem gets one weekly pull request for the minor and patch updates. A major update gets its own pull request.
+# Dependabot security updates are a repository setting and do not need this file.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  # TypeDoc 0.28.20 supports TypeScript up to 6.0.x, so a minor or major update of TypeScript here breaks the build.
+  - package-ecosystem: npm
+    directory: /api-docs
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      api-docs-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  # Each action is pinned by commit with its version in a comment. Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

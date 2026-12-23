@@ -15,7 +15,6 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Modify } from "../src/generated/oscal.ts";
 import type { MergeBody } from "../src/profile-merge.ts";
 import { modify } from "../src/profile-modify.ts";
 
@@ -33,7 +32,7 @@ test("set-parameter targets the first param in document order", () => {
   });
   modify(body, { "set-parameters": [{ "param-id": "p1", label: "changed", values: ["v"] }] });
   assert.equal(body.params?.[0].label, "changed");
-  assert.deepEqual((body.params?.[0] as { values?: string[] }).values, ["v"]);
+  assert.deepEqual((body.params?.[0] as { values?: string[] } | undefined)?.values, ["v"]);
   assert.equal(body.controls?.[0].params?.[0].label, "control");
   assert.equal(body.controls?.[1].params?.[0].label, "second");
 });

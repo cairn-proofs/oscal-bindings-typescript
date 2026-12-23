@@ -7,7 +7,36 @@ npm ci
 npm run check
 ```
 
-The toolchain includes `actionlint`. Run `actionlint` after a change to a file in `.github/workflows/`.
+## Lint and security scans
+
+`npm run lint` runs Biome on `src/`, `scripts/` and `test/`, and `npm run check` runs it. A warning fails the
+run. `biome.json` lists the files that Biome skips and the two style rules that are off. To accept a finding, add a
+`biome-ignore` comment that states the reason.
+
+The toolchain also has `actionlint`, `zizmor`, `osv-scanner` and `shellcheck`. Run these commands from the repository
+root:
+
+```sh
+actionlint
+GH_TOKEN=$(gh auth token) zizmor --min-severity medium .github/workflows
+osv-scanner scan source -L package-lock.json -L api-docs/package-lock.json
+```
+
+Run the first two after a change to a file in `.github/workflows/`. `zizmor` uses `GH_TOKEN` for its online audits.
+Add `--offline` to run it without a token. To accept a `zizmor` finding, add a `# zizmor: ignore[<rule>]` comment to the
+line of the finding, and state the reason in a comment above it.
+
+The workflow `.github/workflows/security.yml` runs the same three commands, in the jobs `workflows` and
+`dependencies`. It runs on each pull request, each Monday at 06:00 UTC, and by hand. It does not run on a push to
+`main` or on a tag, so a new advisory cannot stop a release build.
+
+`api-docs/osv-scanner.toml` ignores two advisories of TypeDoc until a date. The ignore applies to
+`api-docs/package-lock.json` only. When the date comes, the `dependencies` job fails. Check whether a TypeDoc release
+fixes the advisories. Then remove the entry, or move `ignoreUntil` and state a new reason. To ignore another advisory,
+add an `[[IgnoredVulns]]` entry with `id`, `ignoreUntil` and `reason`.
+
+Dependabot opens one weekly pull request for the minor and patch updates of each ecosystem, as
+`.github/dependabot.yml` states.
 
 The check gate downloads a pinned spec artifact release from cairn-proofs/oscal-bindings-specs over HTTPS. The pin is
 release `v0.13.0+oscal.1.2.3`. The record `openspec/traceability.json` holds the sha256 in `pin.sha256` and the URL of

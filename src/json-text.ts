@@ -115,13 +115,17 @@ export function checkJsonText(text: string): void {
     if (c !== 34) {
       if (c === 123) {
         // {
-        const frame = frames[depth] ?? (frames[depth] = {
-          isObject: true,
-          expectKey: true,
-          keys: undefined,
-          spareArray: undefined,
-          spareSet: undefined,
-        });
+        let frame = frames[depth];
+        if (frame === undefined) {
+          frame = {
+            isObject: true,
+            expectKey: true,
+            keys: undefined,
+            spareArray: undefined,
+            spareSet: undefined,
+          };
+          frames[depth] = frame;
+        }
         frame.isObject = true;
         frame.expectKey = true;
         depth++;
@@ -131,13 +135,17 @@ export function checkJsonText(text: string): void {
       }
       if (c === 91) {
         // [
-        const frame = frames[depth] ?? (frames[depth] = {
-          isObject: false,
-          expectKey: false,
-          keys: undefined,
-          spareArray: undefined,
-          spareSet: undefined,
-        });
+        let frame = frames[depth];
+        if (frame === undefined) {
+          frame = {
+            isObject: false,
+            expectKey: false,
+            keys: undefined,
+            spareArray: undefined,
+            spareSet: undefined,
+          };
+          frames[depth] = frame;
+        }
         frame.isObject = false;
         frame.expectKey = false;
         depth++;

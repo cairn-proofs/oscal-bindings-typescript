@@ -104,7 +104,10 @@ const schema: typeof importedSchema = (() => {
   const copy = structuredClone(importedSchema);
   const visit = (node: unknown): void => {
     if (node === null || typeof node !== "object") return;
-    if (Array.isArray(node)) return node.forEach(visit);
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
     const record = node as Record<string, unknown>;
     if (typeof record.format === "string") {
       if (!Object.hasOwn(datatypeGrammars, record.format)) {

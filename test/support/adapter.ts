@@ -78,6 +78,7 @@ export class NotImplemented extends Error {
   }
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: the harness keeps this helper for an operation that a later pin adds.
 function notImplemented(operation: string): never {
   throw new NotImplemented(operation);
 }
