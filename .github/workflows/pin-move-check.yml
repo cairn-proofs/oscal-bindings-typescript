@@ -15,4 +15,4 @@ jobs:
       contents: read
       issues: write
     # Pinned by commit (tag v0.13.0+oscal.1.2.3). Move the pin on purpose, after a look at the change in the store.
-    uses: cairn-proofs/oscal-bindings-specs/.github/workflows/pin-move-check.yml@46ee6fac772c2d27574e1892968ed8a4f052a977
+    uses: cairn-proofs/oscal-bindings-specs/.github/workflows/pin-move-check.yml@0839ce8b6f62a4ec381528dbb4683896573cacd1
