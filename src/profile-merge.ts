@@ -326,7 +326,8 @@ export function merge(
           const items = sourceGroup[member];
           if (Array.isArray(items) && items.length > 0) {
             // `output` is a copy, so append in place. A new array for each source takes quadratic time.
-            const existing = (Array.isArray(output[member]) ? output[member] : (output[member] = [])) as unknown[];
+            if (!Array.isArray(output[member])) output[member] = [];
+            const existing = output[member] as unknown[];
             for (const item of items) existing.push(copy(item));
           }
         }

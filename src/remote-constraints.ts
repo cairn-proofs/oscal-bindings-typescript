@@ -31,7 +31,6 @@ import {
   resolveOptions,
   type ResolvedTarget,
   type ResolveOptions,
-  type Resolver,
 } from "./reference.ts";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>

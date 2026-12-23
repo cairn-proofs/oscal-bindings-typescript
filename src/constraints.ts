@@ -59,7 +59,6 @@ export interface Compiled {
   segs: Seg[];
 }
 
-const isObj = (v: Json): v is Record<string, Json> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isCont = (v: Json): v is object => typeof v === "object" && v !== null;
 
 class P {
@@ -694,7 +693,11 @@ export class Manifest {
         return t.rec;
       }
       const up = t.up!;
-      const kids = up.kids ?? (up.kids = new Map());
+      let kids = up.kids;
+      if (kids === undefined) {
+        kids = new Map();
+        up.kids = kids;
+      }
       let r = kids.get(t.k!);
       if (!r) {
         r = { t, value: t.v, entries: [] };
@@ -781,8 +784,10 @@ export class Manifest {
               let repeated: Set<string> | undefined;
               for (const t of targets)
                 for (const key of keysOf(doc, ce, t)) {
-                  if (seen.has(key)) (repeated ??= new Set()).add(key);
-                  else seen.add(key);
+                  if (seen.has(key)) {
+                    repeated ??= new Set();
+                    repeated.add(key);
+                  } else seen.add(key);
                 }
               if (repeated === undefined) break;
               const byKey = new Map<string, F[]>();

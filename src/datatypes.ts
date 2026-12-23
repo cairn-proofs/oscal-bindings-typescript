@@ -86,6 +86,7 @@ const timeOffset = `(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])`;
 const dateTimeRegExp = new RegExp(`^${fullDate}[Tt]${partialTime}${timeOffset}$`);
 
 // PRS-018: no character in U+0000 to U+001F or U+007F.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: PRS-018 names these control characters.
 const controlCharacterRegExp = /[\u0000-\u001f\u007f]/;
 
 /** The grammar of each `format` name of the schema, by name. */

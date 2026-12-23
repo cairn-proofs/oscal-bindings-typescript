@@ -678,7 +678,17 @@ test("a parse case of the bytes input form gives raw bytes to the parser", async
   let seen: unknown;
   const base = conforming(c);
   await assert.rejects(() =>
-    runCase({ ...base, parse: (i) => ((seen = i), base.parse(i)) }, corpus.dir, { ...c, "expected-category": "other" }),
+    runCase(
+      {
+        ...base,
+        parse: (i) => {
+          seen = i;
+          return base.parse(i);
+        },
+      },
+      corpus.dir,
+      { ...c, "expected-category": "other" },
+    ),
   );
   assert.ok(seen instanceof Uint8Array);
 });
@@ -687,7 +697,17 @@ test("round-trip/catalog-path gives the path of the input to parseFile", async (
   const c = byId("round-trip/catalog-path");
   const seen: string[] = [];
   const base = conforming(c);
-  await runCase({ ...base, parseFile: (p) => (seen.push(p), base.parseFile(p)) }, corpus.dir, c);
+  await runCase(
+    {
+      ...base,
+      parseFile: (p) => {
+        seen.push(p);
+        return base.parseFile(p);
+      },
+    },
+    corpus.dir,
+    c,
+  );
   assert.deepEqual(seen, [path.join(corpus.dir, c.input)]);
 });
 
@@ -698,9 +718,18 @@ test("round-trip/catalog-bytes gives bytes to the generic parser and the validit
   await runCase(
     {
       ...base,
-      parse: (i) => ((seen.parse = i), base.parse(i)),
-      isValid: (i) => ((seen.isValid = i), base.isValid(i)),
-      parseTyped: (t, i) => ((seen.parseTyped = i), base.parseTyped(t, i)),
+      parse: (i) => {
+        seen.parse = i;
+        return base.parse(i);
+      },
+      isValid: (i) => {
+        seen.isValid = i;
+        return base.isValid(i);
+      },
+      parseTyped: (t, i) => {
+        seen.parseTyped = i;
+        return base.parseTyped(t, i);
+      },
     },
     corpus.dir,
     c,
@@ -738,7 +767,14 @@ test("yaml-round-trip/catalog-bytes gives bytes to both parses, and the second h
   const seen: unknown[] = [];
   const base = conforming(c);
   await runCase(
-    { ...base, serializeYaml: () => "catalog: {}\n", parseYaml: (i) => (seen.push(i), base.parseYaml(i)) },
+    {
+      ...base,
+      serializeYaml: () => "catalog: {}\n",
+      parseYaml: (i) => {
+        seen.push(i);
+        return base.parseYaml(i);
+      },
+    },
     corpus.dir,
     c,
   );
@@ -782,7 +818,17 @@ test("the facade case of the bytes input form gives raw bytes to the facade", as
   const c = byId("facade/profile");
   let seen: unknown;
   const base = conforming(c);
-  await runCase({ ...base, facadeFromBytes: (i) => ((seen = i), base.facadeFromBytes(i)) }, corpus.dir, c);
+  await runCase(
+    {
+      ...base,
+      facadeFromBytes: (i) => {
+        seen = i;
+        return base.facadeFromBytes(i);
+      },
+    },
+    corpus.dir,
+    c,
+  );
   assert.ok(seen instanceof Uint8Array);
   assert.deepEqual(seen, new Uint8Array(fs.readFileSync(path.join(corpus.dir, c.input))));
 });

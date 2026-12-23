@@ -5,6 +5,12 @@ node = "26.13.0"
 "npm:@fission-ai/openspec" = "2.4"
 # Lints the workflow files of .github/workflows/. Run: actionlint
 "aqua:rhysd/actionlint" = "1.7.12"
+# Lints the workflow files of .github/workflows/ for security faults. Run: zizmor --min-severity medium .github/workflows
+"aqua:zizmorcore/zizmor" = "1.33.1"
+# Scans the lockfiles for known advisories. Run: osv-scanner scan source -L package-lock.json -L api-docs/package-lock.json
+"aqua:google/osv-scanner" = "2.8.0"
+# actionlint calls shellcheck for each run: script of a workflow.
+"aqua:koalaman/shellcheck" = "0.12.0"
 
 [env]
 # The verified archive of the pin, for the pre-commit hook and the install script. `npm run artifact` writes it.

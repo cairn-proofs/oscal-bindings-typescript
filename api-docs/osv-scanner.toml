@@ -1,0 +1,14 @@
+# osv-scanner reads this file for api-docs/package-lock.json only. Each entry ignores one advisory until the date.
+# api-docs/ is a build tool for the API reference, and the published package does not include it. TypeDoc depends on
+# minimatch, and the only fix that npm audit offers downgrades TypeDoc to 0.23.25. On the date, check whether a TypeDoc
+# release fixes the advisory. Then remove the entry, or move the date with a new reason.
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-22
+reason = "minimatch of TypeDoc, in a build tool that the package does not ship. The only fix downgrades TypeDoc."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-22
+reason = "minimatch of TypeDoc, in a build tool that the package does not ship. The only fix downgrades TypeDoc."

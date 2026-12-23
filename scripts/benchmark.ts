@@ -145,6 +145,7 @@ const median = (xs: number[]) => {
 };
 
 /** Holds results so the engine cannot drop them as dead code. */
+// biome-ignore lint/correctness/noUnusedVariables: the code only writes `sink`, so that no result is dead code.
 let sink: unknown;
 
 interface Settings {

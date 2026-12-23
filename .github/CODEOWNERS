@@ -10,6 +10,7 @@
 /.npmrc            @dfkunstler
 /mise.lock         @dfkunstler
 /mise.toml         @dfkunstler
+/biome.json        @dfkunstler
 /.githooks/        @dfkunstler
 /openspec/traceability.json @dfkunstler
 /test/consumer/    @dfkunstler

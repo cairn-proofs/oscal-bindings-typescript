@@ -169,7 +169,12 @@ export function yamlTypingProblems(schema: Json): string[] {
   };
 
   const walk = (node: Json | undefined, pointer: string): void => {
-    if (Array.isArray(node)) return node.forEach((child, i) => walk(child, childPointer(pointer, i)));
+    if (Array.isArray(node)) {
+      node.forEach((child, i) => {
+        walk(child, childPointer(pointer, i));
+      });
+      return;
+    }
     if (!isObject(node)) return;
     if (Array.isArray(node.type) && node.type.length > 1) {
       problems.push(`${pointer}: a type keyword names more than one type: ${JSON.stringify(node.type)}`);
