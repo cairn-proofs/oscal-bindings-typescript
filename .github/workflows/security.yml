@@ -34,6 +34,8 @@ jobs:
         run: actionlint
       # zizmor checks the workflow files for security faults. Its online audits read the repository of each action
       # through the API, with the read-only token of this run.
+      - name: Deliberate break
+        run: echo "${{ github.event.pull_request.title }}"
       - name: Audit the workflow files (zizmor)
         env:
           GH_TOKEN: ${{ github.token }}

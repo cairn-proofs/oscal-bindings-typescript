@@ -57,7 +57,7 @@
 
 ## 6. Documentation and ownership
 
-- [ ] 6.1 Add `/biome.json` to the first group of `.github/CODEOWNERS`. Verify that
+- [x] 6.1 Add `/biome.json` to the first group of `.github/CODEOWNERS`. Verify that
   `gh api repos/cairn-proofs/oscal-bindings-typescript/codeowners/errors` reports no error for the
   file.
 - [x] 6.2 In `DEVELOPING.md`, add a section that states the commands of `npm run lint`,
@@ -69,9 +69,10 @@
 ## 7. Pull request and settings
 
 - [ ] 7.1 Open the pull request. Verify that the `build` job, the three `consumer` legs, and the
-  `workflows` and `dependencies` jobs of `security.yml` pass. Verify that the Dependabot page of the
-  repository (Insights, Dependency graph, Dependabot) shows the three update entries with no
-  configuration error.
+  `workflows` and `dependencies` jobs of `security.yml` pass. Verify that `.github/dependabot.yml` is valid
+  against the SchemaStore schema `dependabot-2.0.json`. Dependabot reads its file from the default
+  branch only, so the Dependabot page of the repository (Insights, Dependency graph, Dependabot)
+  can show the three update entries only after the merge.
 - [ ] 7.2 Open two draft pull requests from the branch of 7.1. The first adds an action that is not
   pinned by commit to a workflow file. The second deletes `api-docs/osv-scanner.toml`. Verify that
   the first turns only `workflows` red, that the second turns only `dependencies` red, and that
