@@ -78,7 +78,7 @@
   `run` script. The second deletes `api-docs/osv-scanner.toml`. Verify that
   the first turns only `workflows` red, that the second turns only `dependencies` red, and that
   `build` stays green in both. Close both drafts without a merge.
-- [ ] 7.3 After 7.1 and 7.2, a maintainer makes `workflows` and `dependencies` required in the
+- [x] 7.3 After 7.1 and 7.2, a maintainer makes `workflows` and `dependencies` required in the
   ruleset "main: require PR and CI". Verify with
   `gh api repos/cairn-proofs/oscal-bindings-typescript/rulesets` that the ruleset requires both
   `workflows` and `dependencies`. Verify that the pull request of 7.1 shows both as required.
