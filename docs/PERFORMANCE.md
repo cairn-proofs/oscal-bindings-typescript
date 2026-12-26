@@ -4,6 +4,7 @@ Times depend on the machine, so compare ratios, and measure again on your own ma
 ## Contents
 - [Results](#results)
 - [How to measure](#how-to-measure)
+- [OSCAL performance benchmark](#oscal-performance-benchmark)
 ## Results
 Node 26.13.0 on darwin arm64, Apple M4 Max. Spec artifact 0.13.0+oscal.1.2.3.
 
@@ -149,3 +150,25 @@ The second run adds the change from the baseline to each row. A time change is b
 spread of both runs. An allocation change is bold when it is over 2%. Time varies from run to run on one machine, so
 run again before you act on one bold time. Allocation does not vary, so it is the best signal for a small change. Add
 `--json <file>` to save a run, and `--quick` for a short run that checks the script and gives no usable numbers.
+
+## OSCAL performance benchmark
+
+[`perf-benchmark-result.json`](perf-benchmark-result.json) is the result file of this binding for draft 0.1 of the
+[OSCAL performance benchmark](https://github.com/cairn-proofs/oscal-perf-benchmark), at commit `1529695` of that
+repository. It holds `load`, `load-invalid` and `resolve-profile` in JSON and YAML. The result file names the host and
+the commit of this binding.
+
+The two rows of the Privacy baseline have the outcome `check-failed`. The binding includes the parents of the selected
+controls, and the benchmark expects a result without them
+([oscal-perf-benchmark#14](https://github.com/cairn-proofs/oscal-perf-benchmark/issues/14)).
+
+To run the benchmark, stop other work on the host. Then run these commands in the root of this repository. The second
+command needs Python 3.9 or later, and it downloads the inputs.
+
+```sh
+git clone https://github.com/cairn-proofs/oscal-perf-benchmark.git ../oscal-perf-benchmark
+(cd ../oscal-perf-benchmark && git checkout 1529695 && python3 scripts/inputs.py)
+npm run bench:oscal -- --benchmark ../oscal-perf-benchmark
+```
+
+The last command writes `docs/perf-benchmark-result.json`. Add `--out <file>` to write another file.

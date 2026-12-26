@@ -17,7 +17,7 @@
 
 - [x] 2.1 Add to `docs/PERFORMANCE.md` the steps to run the benchmark, the benchmark commit and a
       link to the result file (D8). Verify: the documented commands run as written.
-- [ ] 2.2 Commit the runner. Then run it on an idle host and commit
+- [x] 2.2 Commit the runner. Then run it on an idle host and commit
       `docs/perf-benchmark-result.json`. Verify: the file conforms to the result schema, holds 16
       rows and names the commit of the runner.
 
