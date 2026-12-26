@@ -23,6 +23,6 @@
 
 ## 3. Issues
 
-- [ ] 3.1 Check each candidate of D9 and each new question against the specs of the benchmark and
+- [x] 3.1 Check each candidate of D9 and each new question against the specs of the benchmark and
       against its open issues. Open one issue in `cairn-proofs/oscal-perf-benchmark` for each rule
       that is not clear. Verify: the pull request lists the issue links.
