@@ -11,6 +11,7 @@ schema: spec-driven
 # from the archive that `openspec/traceability.json` pins by sha256.
 references:
   - id: oscal-bindings-specs-0-13-0-oscal-1-2-3
+  - id: oscal-perf-benchmark
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the files.
