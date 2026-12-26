@@ -56,7 +56,9 @@ memory. The parent collects the rows, validates the file with `ajv` against the 
 writes it.
 
 The timing child makes the first call, checks its outcome, releases the outcome, warms up and takes
-20 samples. A batch targets 60 ms, so that it does not fall below the 50 ms of MEAS-008.
+20 samples. A batch targets
+60 ms. If a batch takes less than the 50 ms of MEAS-008, the child increases the batch size and takes
+all the samples again.
 
 ### D5: The calls
 

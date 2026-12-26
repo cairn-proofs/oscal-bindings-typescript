@@ -72,7 +72,9 @@ const PROFILES = ["profile-low", "profile-moderate", "profile-high", "profile-pr
 const WARMUP_CALLS = 3;
 const WARMUP_MS = 1000;
 const SAMPLES = 20;
-/** A batch of fast calls targets more than the 50 ms of MEAS-008, so that it does not fall below them. */
+/** A batch of calls that are faster than this takes at least this time (MEAS-008). */
+const MIN_BATCH_MS = 50;
+/** The time that a new batch size aims at, above the minimum. */
 const BATCH_MS = 60;
 
 const now = () => Number(process.hrtime.bigint()) / 1e6; // milliseconds, monotonic (MEAS-011)
@@ -251,14 +253,22 @@ async function timing(call: Call, operation: Operation): Promise<Timing> {
     calls++;
   }
   const callMs = (now() - warmStart) / calls;
-  const batchSize = callMs >= 50 ? 1 : Math.ceil(BATCH_MS / callMs);
+  let batchSize = callMs >= MIN_BATCH_MS ? 1 : Math.ceil(BATCH_MS / callMs);
 
+  // Calls can get faster after the warm-up. A batch under the minimum of MEAS-008 starts the samples again, with a
+  // larger batch.
   const samplesMs: number[] = [];
-  for (let i = 0; i < SAMPLES; i++) {
+  while (samplesMs.length < SAMPLES) {
     collect();
     const start = now();
     for (let j = 0; j < batchSize; j++) await call.run();
-    samplesMs.push((now() - start) / batchSize);
+    const batchMs = now() - start;
+    if (batchMs < MIN_BATCH_MS) {
+      batchSize = Math.ceil((BATCH_MS * batchSize) / batchMs);
+      samplesMs.length = 0;
+    } else {
+      samplesMs.push(batchMs / batchSize);
+    }
   }
   return { outcome: "ok", firstCallMs, batchSize, samplesMs, errorsReported };
 }
