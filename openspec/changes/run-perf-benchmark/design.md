@@ -98,12 +98,14 @@ has no field for it.
    Filed:
    [oscal-perf-benchmark#14](https://github.com/cairn-proofs/oscal-perf-benchmark/issues/14).
 2. PROF-005 does not say what `duplicateKeys` means for a resolved catalog that is never text.
+   Filed: [oscal-perf-benchmark#15](https://github.com/cairn-proofs/oscal-perf-benchmark/issues/15).
 3. RSLT-003 does not say if `full` constraints include the levels below `ERROR`.
+   Filed: [oscal-perf-benchmark#16](https://github.com/cairn-proofs/oscal-perf-benchmark/issues/16).
 4. RSLT-005 does not say if `threads` includes the threads of the garbage collector.
+   Filed: [oscal-perf-benchmark#17](https://github.com/cairn-proofs/oscal-perf-benchmark/issues/17).
 5. RSLT-007 does not say if `all` applies when a tool collects each schema error and then does not
    check the constraints.
-
-The implementation can remove a candidate or find another one.
+   Filed: [oscal-perf-benchmark#18](https://github.com/cairn-proofs/oscal-perf-benchmark/issues/18).
 
 ## Risks / Trade-offs
 
