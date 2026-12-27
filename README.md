@@ -43,9 +43,12 @@ const text = `{"catalog": {
   "uuid": "74c8ba1e-5cd4-4ad1-bbfd-d888e2f6c724",
   "metadata": {"title": "Demo catalog", "last-modified": "2026-01-02T03:04:05Z",
                "version": "1.0", "oscal-version": "1.2.3"},
-  "controls": [{"id": "ac-1", "title": "Policy and Procedures"}]}}`;
+  "controls": [{"id": "ac-1", "title": "Policy and Procedures",
+                "parts": [{"id": "ac-1_smt", "name": "statement"}]}]}}`;
 const doc = parseCatalog(text);
 ```
+
+The control has a statement part because an OSCAL constraint requires one. `parseCatalog` checks the constraints as well as the schema.
 
 **Read** it as typed objects.
 
