@@ -28,6 +28,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Pinned by commit, so Dependabot would follow the default branch of the store. Move this pin on purpose, with
+      # the spec pin. The pin-move-check workflow opens an issue when the store publishes a release.
+      - dependency-name: "cairn-proofs/oscal-bindings-specs/.github/workflows/pin-move-check.yml"
     groups:
       actions-minor-patch:
         patterns: ["*"]
