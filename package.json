@@ -33,6 +33,7 @@
     "fixtures": "tsx scripts/type-fixtures.ts",
     "global-names": "tsx scripts/global-names.ts",
     "bench": "tsx scripts/benchmark.ts",
+    "bench:oscal": "npm run build && node scripts/perf-benchmark.ts",
     "pack:check": "tsx scripts/pack-check.ts",
     "docs": "npm ci --prefix api-docs && npm run build --prefix api-docs",
     "validate": "openspec validate --all --strict",

@@ -1,0 +1,4 @@
+preset: cairn-spec-driven
+created: 2026-12-26
+x-github-issue: "cairn-proofs/oscal-bindings-typescript#129"
+skip_specs: true
