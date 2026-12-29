@@ -5,6 +5,8 @@ presets:
 # The OpenSpec config of this binding. The install script of the pinned spec artifact does not change it. On a pin
 # move, set the id of the `references` entry to the store id that `install.sh --openspec` prints.
 schema: spec-driven
+# The cairn-proofs "Openspec change" issue field. openspec-issue-link reads it.
+x-github-issue-field: 51495396
 # The OSCAL bindings contract lives in the contract store cairn-proofs/oscal-bindings-specs, not here.
 # The entry below names the OpenSpec store of the pinned archive, which `install.sh --openspec` registers. It makes
 # the main specs of the contract store read-only planning context for this repo. Build inputs (schemas, corpus) come

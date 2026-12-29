@@ -4,7 +4,8 @@
 node = "26.13.0"
 "npm:@fission-ai/openspec" = "2.4"
 # Checks the requirement identifiers of the specs. Run: spec-ids check
-"npm:https://github.com/cairn-proofs/spec-ids/releases/download/v0.2.2/cairn-proofs-spec-ids-0.2.2.tgz" = "latest"
+# openspec-issue-link links a GitHub issue to its change. The preset's link-issue action runs it.
+"npm:https://github.com/cairn-proofs/spec-ids/releases/download/v0.3.0/cairn-proofs-spec-ids-0.3.0.tgz" = "latest"
 # Lints the workflow files of .github/workflows/. Run: actionlint
 "aqua:rhysd/actionlint" = "1.7.12"
 # Lints the workflow files of .github/workflows/ for security faults. Run: zizmor --min-severity medium .github/workflows
