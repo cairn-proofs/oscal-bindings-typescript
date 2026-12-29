@@ -1,6 +1,6 @@
 presets:
   - repo: https://github.com/cairn-proofs/openspec
-    sha: 77406c8b39dd3e39ecdd9730e5f72e184fa3a6f2cacbf3d35d5d1a027d35962c
+    sha: cddb62ed44b25c4b99f4f35c1cfdcd8bcb700554c00d8723a04c0df919e6f10f
     use: [cairn-spec-driven]
 # The OpenSpec config of this binding. The install script of the pinned spec artifact does not change it. On a pin
 # move, set the id of the `references` entry to the store id that `install.sh --openspec` prints.

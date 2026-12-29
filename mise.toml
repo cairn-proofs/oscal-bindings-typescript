@@ -3,6 +3,8 @@
 # mise.lock records the checksum of each tool. CI installs from the lockfile (mise-action adds --locked).
 node = "26.13.0"
 "npm:@fission-ai/openspec" = "2.4"
+# Checks the requirement identifiers of the specs. Run: spec-ids check
+"npm:https://github.com/cairn-proofs/spec-ids/releases/download/v0.2.2/cairn-proofs-spec-ids-0.2.2.tgz" = "latest"
 # Lints the workflow files of .github/workflows/. Run: actionlint
 "aqua:rhysd/actionlint" = "1.7.12"
 # Lints the workflow files of .github/workflows/ for security faults. Run: zizmor --min-severity medium .github/workflows
