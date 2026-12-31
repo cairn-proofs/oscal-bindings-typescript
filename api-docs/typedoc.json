@@ -3,7 +3,7 @@
   "entryPoints": ["../src/v1/index.ts"],
   "tsconfig": "../tsconfig.build.json",
   "out": "site",
-  "name": "oscal-bindings",
+  "name": "oscal-bindings: OSCAL library for TypeScript",
   "readme": "none",
   "treatWarningsAsErrors": true,
   "treatValidationWarningsAsErrors": true,
