@@ -1,7 +1,19 @@
 {
   "name": "oscal-bindings",
   "version": "0.5.0",
-  "description": "Typed TypeScript data bindings for OSCAL, generated from the NIST JSON Schema and the oscal-bindings-specs naming manifest.",
+  "description": "OSCAL library for TypeScript and JavaScript: parse, validate, build and serialize NIST OSCAL JSON and YAML with full types",
+  "keywords": [
+    "oscal",
+    "nist",
+    "nist-800-53",
+    "oscal-validator",
+    "typescript",
+    "compliance",
+    "compliance-as-code",
+    "compliance-automation",
+    "grc",
+    "security-controls"
+  ],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
